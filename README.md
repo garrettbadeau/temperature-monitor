@@ -124,8 +124,9 @@ npm run dev          # http://localhost:5500
 npm run build        # static site in web/out, host anywhere
 ```
 
-The API address comes from `NEXT_PUBLIC_API_URL` in the top-level `.env` and is baked
-in at build time. An environment variable overrides the file:
+In Docker, the web container's nginx proxies `/api/*` to the API, so the UI works from any
+address (LAN IP, `pi.local`, Tailscale). Outside Docker, the API address comes from
+`NEXT_PUBLIC_API_URL` in the top-level `.env` and is baked in at build time. An environment variable overrides the file:
 
 ```
 NEXT_PUBLIC_API_URL=http://<api-host>:3500 npm run build

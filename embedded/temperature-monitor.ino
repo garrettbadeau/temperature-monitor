@@ -152,10 +152,15 @@ void setup() {
     System.on(button_status, onButtonStatus);
     Serial.begin(9600);
     delay(3000);  // give the serial monitor time to attach so we see the connect messages
+    WiFi.setListenTimeout(1);  // if listening mode is ever entered, leave it after 1s
     connectWiFi();
 }
 
 void loop() {
+    // Never stay in listening mode (the Photon-XXXX access point). The system enters it
+    // when SETUP is held 3s+ (our cold-start gesture) or if a connect attempt fails.
+    if (WiFi.listening()) WiFi.listen(false);
+
     // Retry Wi-Fi if the connection drops.
     if (!WiFi.ready() && !WiFi.connecting()) {
         Serial.println("Wi-Fi lost, reconnecting...");

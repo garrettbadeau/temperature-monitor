@@ -23,8 +23,9 @@ services:
     build:
       context: ./web
       args:
-        # Baked into the static site at build time; must be reachable from the browser.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3500}
+        # The browser calls the API through nginx at /api (proxied to the api service),
+        # so the site works from any address: LAN IP, pi.local, Tailscale, etc.
+        NEXT_PUBLIC_API_URL: /api
     container_name: temperature-monitor-web
     restart: unless-stopped
     ports:
