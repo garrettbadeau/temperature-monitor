@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import LineChart, { type FireMark } from "@/components/LineChart";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3500";
 const REFRESH_MS = 10000;
 
 type Reading = { id: string; tempC: number; humidityPct: number; timestamp: string };

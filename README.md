@@ -13,7 +13,7 @@ Photon + DHT11  --POST /capture-->  API (Express) --> Postgres
 
 ```
 temperature-monitor/
-  docker-compose.yml   API + Postgres
+  docker-compose.yml   API + web + Postgres
   .env                 all configuration and secrets (not committed)
   embedded/            Photon firmware (Particle / C++)
   api/                 Express + TypeScript API (and its Dockerfile)
@@ -32,7 +32,7 @@ cp .env.example .env
 | Variables | Used by |
 |-----------|---------|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | `docker-compose.yml`, and the API when run outside Docker |
-| `API_PORT`, `CORS_ORIGIN` | the API (and the published port in `docker-compose.yml`) |
+| `API_PORT`, `CORS_ORIGIN`, `WEB_PORT` | the API (and the published port in `docker-compose.yml`) |
 | `WIFI_SSID`, `WIFI_PASSWORD`, `API_IP` (plus `API_PORT`) | the firmware, via `embedded/flash.sh` |
 | `NEXT_PUBLIC_API_URL` | the web app, baked in at build time |
 
@@ -64,10 +64,11 @@ docker compose up -d --build
 
 | Service  | Host address            | Notes                                      |
 |----------|-------------------------|--------------------------------------------|
-| API      | `http://localhost:3001` | Listens on all interfaces so the Photon can reach it |
+| Web app  | `http://localhost:5500` | Static site served by nginx; API address baked in at build time |
+| API      | `http://localhost:3500` | Listens on all interfaces so the Photon can reach it |
 | Postgres | `127.0.0.1:5435`        | user/password/db: `temperature` / `temperature` / `temperature_monitor` |
 
-The ports are 3001 and 5435 to avoid clashing with other local services. Change
+The ports are 3500, 5500 and 5435 to avoid clashing with other local services. Change
 `API_PORT` and `POSTGRES_PORT` in `.env` if needed. The `readings` table is created
 automatically on startup.
 
@@ -94,7 +95,7 @@ events, each with an `event`). Both parameters are optional. `readings` holds at
 recent matching rows. It returns `400` for invalid dates or `start` after `end`.
 
 ```
-curl "http://localhost:3001/data?start=2026-11-06T00:00:00Z&end=2026-11-07T00:00:00Z"
+curl "http://localhost:3500/data?start=2026-11-06T00:00:00Z&end=2026-11-07T00:00:00Z"
 ```
 
 **`GET /health`** returns `{ "ok": true }`.
@@ -107,7 +108,7 @@ CORS is open to any origin by default. Set `CORS_ORIGIN` in `.env` to restrict i
 docker compose up -d postgres     # from the top-level folder
 cd api
 npm install
-npm run dev                       # http://localhost:3001 (reads the top-level .env)
+npm run dev                       # http://localhost:3500 (reads the top-level .env)
 ```
 
 ## Web app (`web/`)
@@ -119,7 +120,7 @@ table. Rolling ranges refresh every 10 seconds.
 ```
 cd web
 npm install
-npm run dev          # http://localhost:3002
+npm run dev          # http://localhost:5500
 npm run build        # static site in web/out, host anywhere
 ```
 
@@ -127,7 +128,7 @@ The API address comes from `NEXT_PUBLIC_API_URL` in the top-level `.env` and is 
 in at build time. An environment variable overrides the file:
 
 ```
-NEXT_PUBLIC_API_URL=http://<api-host>:3001 npm run build
+NEXT_PUBLIC_API_URL=http://<api-host>:3500 npm run build
 ```
 
 ## Firmware (`embedded/`)

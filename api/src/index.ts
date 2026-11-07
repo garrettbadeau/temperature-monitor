@@ -151,7 +151,7 @@ app.get("/data", async (req: Request, res: Response) => {
   }
 });
 
-const port = Number(process.env.API_PORT ?? 3001);
+const port = Number(process.env.API_PORT ?? 3500);
 
 initDb()
   .then(() => {
