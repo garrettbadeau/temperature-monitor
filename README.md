@@ -83,9 +83,15 @@ automatically on startup.
 returns `201` with the saved row, or `400` if a field is missing or invalid
 (`humidityPct` must be 0–100).
 
-**`GET /data?start=<ISO>&end=<ISO>`** returns readings oldest first, filtered to
-`start <= timestamp <= end`. Both parameters are optional. It returns at most the
-10,000 most recent matching rows, and `400` for invalid dates or `start` after `end`.
+**`POST /start-fire`** records a fire event at the current server time. The body is
+`{ "event": "cold-start" | "stoke" }` (default `stoke`). It returns `201` with
+`{ id, event, timestamp }`, or `400` for an unknown event. The Photon's SETUP button
+calls it: a short press is a `stoke`, holding it 5 seconds is a `cold-start`.
+
+**`GET /data?start=<ISO>&end=<ISO>`** returns `{ "readings": [...], "starts": [...] }`,
+both oldest first and filtered to `start <= timestamp <= end` (`starts` are fire
+events, each with an `event`). Both parameters are optional. `readings` holds at most the 10,000 most
+recent matching rows. It returns `400` for invalid dates or `start` after `end`.
 
 ```
 curl "http://localhost:3001/data?start=2026-11-06T00:00:00Z&end=2026-11-07T00:00:00Z"

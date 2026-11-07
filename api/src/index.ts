@@ -65,8 +65,31 @@ app.post("/capture", async (req: Request, res: Response) => {
   }
 });
 
+// POST /start-fire  { event?: "cold-start" | "stoke" } — records a fire event at the
+// current server time. event defaults to "stoke".
+const FIRE_EVENTS = ["cold-start", "stoke"];
+
+app.post("/start-fire", async (req: Request, res: Response) => {
+  const event = req.body?.event ?? "stoke";
+  if (typeof event !== "string" || !FIRE_EVENTS.includes(event)) {
+    res.status(400).json({ error: `event must be one of: ${FIRE_EVENTS.join(", ")}` });
+    return;
+  }
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO fire_starts (event) VALUES ($1) RETURNING id, event, timestamp`,
+      [event],
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    console.error("Failed to save fire start:", err);
+    res.status(500).json({ error: "failed to save fire start" });
+  }
+});
+
 // GET /data?start=<ISO-8601>&end=<ISO-8601>
-// Returns readings with start <= timestamp <= end, oldest first. Both params are optional.
+// Returns { readings, starts }: readings and fire starts with start <= timestamp <= end,
+// oldest first. Both params are optional.
 const MAX_ROWS = 10000;
 
 function parseDateParam(value: unknown): Date | null | undefined {
@@ -117,7 +140,11 @@ app.get("/data", async (req: Request, res: Response) => {
        ORDER BY timestamp ASC`,
       params,
     );
-    res.json(rows);
+    const { rows: starts } = await pool.query(
+      `SELECT id, event, timestamp FROM fire_starts ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
+      params,
+    );
+    res.json({ readings: rows, starts });
   } catch (err) {
     console.error("Failed to query readings:", err);
     res.status(500).json({ error: "failed to query readings" });

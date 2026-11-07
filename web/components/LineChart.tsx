@@ -3,6 +3,12 @@
 import { useMemo, useState } from "react";
 
 export type Point = { t: number; v: number };
+export type FireMark = { t: number; event: "cold-start" | "stoke" };
+
+const FIRE_ICON: Record<FireMark["event"], { icon: string; label: string }> = {
+  "cold-start": { icon: "🔥", label: "Cold start" },
+  stoke: { icon: "🪵", label: "Stoke" },
+};
 
 type Props = {
   title: string; // used for the accessible label
@@ -12,6 +18,7 @@ type Props = {
   decimals?: number;
   domain?: [number, number]; // fixed y-axis range; auto-scaled if omitted
   tickStep?: number; // y-axis tick spacing when a fixed domain is given
+  fires?: FireMark[]; // fire events, drawn as icons on the x-axis
 };
 
 const W = 720;
@@ -38,13 +45,14 @@ function formatTime(t: number, spanMs: number): string {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep }: Props) {
+export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, fires = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
   const geo = useMemo(() => {
     if (data.length === 0) return null;
-    const tMin = data[0].t;
-    const tMax = data[data.length - 1].t;
+    // The x-extent also covers fire starts so none fall off the plot.
+    const tMin = Math.min(data[0].t, ...fires.map((f) => f.t));
+    const tMax = Math.max(data[data.length - 1].t, ...fires.map((f) => f.t));
     let vMin = Math.min(...data.map((p) => p.v));
     let vMax = Math.max(...data.map((p) => p.v));
     if (vMin === vMax) {
@@ -74,7 +82,7 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
       M.top + (1 - (Math.min(Math.max(v, yMin), yMax) - yMin) / (yMax - yMin)) * (H - M.top - M.bottom);
     const xTicks = Array.from({ length: 5 }, (_, i) => tMin + ((tMax - tMin) * i) / 4);
     return { tMin, tMax, ticks, x, y, xTicks };
-  }, [data, decimals, domain, tickStep]);
+  }, [data, decimals, domain, tickStep, fires]);
 
   if (!geo) return <div className="empty">No readings in this range.</div>;
 
@@ -134,6 +142,17 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
         {/* data line */}
         <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {data.length === 1 && <circle cx={x(data[0].t)} cy={y(data[0].v)} r={4} fill={color} />}
+
+        {/* fire starts, sitting on the x-axis */}
+        {fires.map(({ t, event }) => (
+          <g key={`${event}-${t}`}>
+            <title>{`${FIRE_ICON[event].label} ${new Date(t).toLocaleString()}`}</title>
+            <line x1={x(t)} x2={x(t)} y1={M.top} y2={H - M.bottom} stroke="var(--series-3, #e25822)" strokeWidth={1} strokeDasharray="2 3" opacity={0.5} />
+            <text x={x(t)} y={H - M.bottom} textAnchor="middle" dominantBaseline="central" fontSize={16}>
+              {FIRE_ICON[event].icon}
+            </text>
+          </g>
+        ))}
 
         {/* hover crosshair + marker */}
         {hp && (

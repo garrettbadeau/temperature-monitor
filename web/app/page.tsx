@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import LineChart from "@/components/LineChart";
+import LineChart, { type FireMark } from "@/components/LineChart";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const REFRESH_MS = 10000;
@@ -28,6 +28,7 @@ export default function Home() {
   const [customStart, setCustomStart] = useState(() => toLocalInput(new Date(Date.now() - 3600 * 1000)));
   const [customEnd, setCustomEnd] = useState(() => toLocalInput(new Date()));
   const [readings, setReadings] = useState<Reading[]>([]);
+  const [fires, setFires] = useState<FireMark[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showTable, setShowTable] = useState(false);
@@ -47,7 +48,12 @@ export default function Home() {
       const url = `${API_URL}/data?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
-      setReadings(await res.json());
+      const body: { readings: Reading[]; starts: { timestamp: string; event: FireMark["event"] }[] } = await res.json();
+      if (!Array.isArray(body?.readings) || !Array.isArray(body?.starts)) {
+        throw new Error("unexpected /data response (is the API up to date? try docker compose up --build)");
+      }
+      setReadings(body.readings);
+      setFires(body.starts.map((s) => ({ t: Date.parse(s.timestamp), event: s.event })));
       setError(null);
     } catch (err) {
       setError(`Could not load data from ${API_URL}: ${err instanceof Error ? err.message : err}`);
@@ -125,7 +131,7 @@ export default function Home() {
         {loading && readings.length === 0 ? (
           <div className="empty">Loading…</div>
         ) : (
-          <LineChart title="Temperature" data={tempData} unit="°C" color="var(--series-1)" domain={[0, 30]} tickStep={10} />
+          <LineChart title="Temperature" data={tempData} unit="°C" color="var(--series-1)" fires={fires} domain={[0, 30]} tickStep={10} />
         )}
       </section>
 
@@ -134,7 +140,7 @@ export default function Home() {
         {loading && readings.length === 0 ? (
           <div className="empty">Loading…</div>
         ) : (
-          <LineChart title="Humidity" data={humData} unit="%" color="var(--series-2)" domain={[0, 100]} tickStep={25} />
+          <LineChart title="Humidity" data={humData} unit="%" color="var(--series-2)" fires={fires} domain={[0, 100]} tickStep={25} />
         )}
       </section>
 
