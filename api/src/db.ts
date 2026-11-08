@@ -32,6 +32,14 @@ export async function initDb(): Promise<void> {
       timestamp TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS outdoor_readings (
+      id           BIGSERIAL PRIMARY KEY,
+      temp_c       DOUBLE PRECISION NOT NULL,
+      humidity_pct DOUBLE PRECISION NOT NULL,
+      timestamp    TIMESTAMPTZ NOT NULL UNIQUE
+    )
+  `);
   // Event kind for each fire start. Rows from before this column existed were
   // single button presses, so they become 'stoke'.
   await pool.query(`

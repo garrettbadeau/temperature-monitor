@@ -1,6 +1,7 @@
 import "./env"; // must be first: loads the root .env
 import express, { Request, Response } from "express";
 import { initDb, pool } from "./db";
+import { startOutdoorPoller } from "./outdoor";
 
 const app = express();
 app.use(express.json());
@@ -88,7 +89,7 @@ app.post("/start-fire", async (req: Request, res: Response) => {
 });
 
 // GET /data?start=<ISO-8601>&end=<ISO-8601>
-// Returns { readings, starts }: readings and fire starts with start <= timestamp <= end,
+// Returns { readings, starts, outdoor }: readings, fire starts and outdoor readings with start <= timestamp <= end,
 // oldest first. Both params are optional.
 const MAX_ROWS = 10000;
 
@@ -144,7 +145,12 @@ app.get("/data", async (req: Request, res: Response) => {
       `SELECT id, event, timestamp FROM fire_starts ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
       params,
     );
-    res.json({ readings: rows, starts });
+    const { rows: outdoor } = await pool.query(
+      `SELECT temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
+       FROM outdoor_readings ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
+      params,
+    );
+    res.json({ readings: rows, starts, outdoor });
   } catch (err) {
     console.error("Failed to query readings:", err);
     res.status(500).json({ error: "failed to query readings" });
@@ -156,6 +162,7 @@ const port = Number(process.env.API_PORT ?? 3500);
 initDb()
   .then(() => {
     app.listen(port, () => console.log(`API listening on http://localhost:${port}`));
+    startOutdoorPoller();
   })
   .catch((err) => {
     console.error("Failed to initialize database:", err);

@@ -18,6 +18,7 @@ type Props = {
   decimals?: number;
   domain?: [number, number]; // fixed y-axis range; auto-scaled if omitted
   tickStep?: number; // y-axis tick spacing when a fixed domain is given
+  outdoor?: Point[]; // outdoor series drawn behind the indoor line
   fires?: FireMark[]; // fire events, drawn as icons on the x-axis
 };
 
@@ -45,16 +46,17 @@ function formatTime(t: number, spanMs: number): string {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, fires = [] }: Props) {
+export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, outdoor = [], fires = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
   const geo = useMemo(() => {
     if (data.length === 0) return null;
-    // The x-extent also covers fire starts so none fall off the plot.
-    const tMin = Math.min(data[0].t, ...fires.map((f) => f.t));
-    const tMax = Math.max(data[data.length - 1].t, ...fires.map((f) => f.t));
-    let vMin = Math.min(...data.map((p) => p.v));
-    let vMax = Math.max(...data.map((p) => p.v));
+    // The x-extent also covers outdoor readings and fire starts so none fall off the plot.
+    const all = [...data, ...outdoor];
+    const tMin = Math.min(...all.map((p) => p.t), ...fires.map((f) => f.t));
+    const tMax = Math.max(...all.map((p) => p.t), ...fires.map((f) => f.t));
+    let vMin = Math.min(...all.map((p) => p.v));
+    let vMax = Math.max(...all.map((p) => p.v));
     if (vMin === vMax) {
       vMin -= 1;
       vMax += 1;
@@ -82,12 +84,13 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
       M.top + (1 - (Math.min(Math.max(v, yMin), yMax) - yMin) / (yMax - yMin)) * (H - M.top - M.bottom);
     const xTicks = Array.from({ length: 5 }, (_, i) => tMin + ((tMax - tMin) * i) / 4);
     return { tMin, tMax, ticks, x, y, xTicks };
-  }, [data, decimals, domain, tickStep, fires]);
+  }, [data, outdoor, decimals, domain, tickStep, fires]);
 
   if (!geo) return <div className="empty">No readings in this range.</div>;
 
   const { tMin, tMax, ticks, x, y, xTicks } = geo;
   const spanMs = tMax - tMin;
+  const outPath = outdoor.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
   const path = data.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
 
   function onMove(e: React.PointerEvent<SVGSVGElement>) {
@@ -106,9 +109,17 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
   }
 
   const hp = hover !== null ? data[hover] : null;
+  // Outdoor reading closest in time to the hovered indoor point (readings are 15 min apart).
+  const hoverOut = hp && outdoor.length ? outdoor.reduce((a, b) => (Math.abs(b.t - hp.t) < Math.abs(a.t - hp.t) ? b : a)) : null;
 
   return (
     <div className="chart-wrap">
+      {outdoor.length > 0 && (
+        <div className="legend">
+          <span style={{ "--swatch": color } as React.CSSProperties}>Indoor</span>
+          <span style={{ "--swatch": "var(--outdoor)" } as React.CSSProperties}>Outdoor</span>
+        </div>
+      )}
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -139,6 +150,12 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
           </text>
         ))}
 
+        {/* outdoor line, behind the indoor one */}
+        {outdoor.length > 0 && (
+          <path d={outPath} fill="none" stroke="var(--outdoor)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        )}
+        {outdoor.length === 1 && <circle cx={x(outdoor[0].t)} cy={y(outdoor[0].v)} r={4} fill="var(--outdoor)" />}
+
         {/* data line */}
         <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {data.length === 1 && <circle cx={x(data[0].t)} cy={y(data[0].v)} r={4} fill={color} />}
@@ -168,6 +185,11 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
           <strong>
             {hp.v.toFixed(decimals)} {unit}
           </strong>
+          {hoverOut && (
+            <span>
+              Outdoor {hoverOut.v.toFixed(decimals)} {unit}
+            </span>
+          )}
           <span>{new Date(hp.t).toLocaleString()}</span>
         </div>
       )}

@@ -32,7 +32,7 @@ cp .env.example .env
 | Variables | Used by |
 |-----------|---------|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | `docker-compose.yml`, and the API when run outside Docker |
-| `API_PORT`, `CORS_ORIGIN`, `WEB_PORT` | the API (and the published port in `docker-compose.yml`) |
+| `API_PORT`, `CORS_ORIGIN`, `WEB_PORT`, `OUTDOOR_LAT`, `OUTDOOR_LON` | the API (and the published port in `docker-compose.yml`) |
 | `WIFI_SSID`, `WIFI_PASSWORD`, `API_IP` (plus `API_PORT`) | the firmware, via `embedded/flash.sh` |
 | `NEXT_PUBLIC_API_URL` | the web app, baked in at build time |
 
@@ -89,14 +89,18 @@ returns `201` with the saved row, or `400` if a field is missing or invalid
 `{ id, event, timestamp }`, or `400` for an unknown event. The Photon's SETUP button
 calls it: a short press is a `stoke`, holding it 5 seconds is a `cold-start`.
 
-**`GET /data?start=<ISO>&end=<ISO>`** returns `{ "readings": [...], "starts": [...] }`,
-both oldest first and filtered to `start <= timestamp <= end` (`starts` are fire
-events, each with an `event`). Both parameters are optional. `readings` holds at most the 10,000 most
+**`GET /data?start=<ISO>&end=<ISO>`** returns `{ "readings": [...], "starts": [...], "outdoor": [...] }`,
+all oldest first and filtered to `start <= timestamp <= end` (`starts` are fire
+events, each with an `event`; `outdoor` are outdoor temperature/humidity readings). Both parameters are optional. `readings` holds at most the 10,000 most
 recent matching rows. It returns `400` for invalid dates or `start` after `end`.
 
 ```
 curl "http://localhost:3500/data?start=2026-11-06T00:00:00Z&end=2026-11-07T00:00:00Z"
 ```
+
+**Outdoor weather:** if `OUTDOOR_LAT` and `OUTDOOR_LON` are set, the API polls
+[Open-Meteo](https://open-meteo.com) (free, no API key) every 15 minutes for the current outdoor
+temperature and humidity and stores it in `outdoor_readings`. Leave them blank to disable it.
 
 **`GET /health`** returns `{ "ok": true }`.
 
