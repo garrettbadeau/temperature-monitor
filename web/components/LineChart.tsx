@@ -38,6 +38,28 @@ function niceTicks(min: number, max: number, minStep: number, count = 4): number
   return ticks;
 }
 
+const SMOOTH_MS = 30 * 60 * 1000; // trailing window for the smoothed indoor line
+
+// Trailing time-window mean: each point averages the readings from the previous
+// SMOOTH_MS up to and including itself. `data` must be sorted by time.
+function rollingAverage(data: Point[], windowMs: number): Point[] {
+  const out: Point[] = [];
+  let lo = 0;
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) {
+    sum += data[i].v;
+    while (data[i].t - data[lo].t >= windowMs) sum -= data[lo++].v;
+    out.push({ t: data[i].t, v: sum / (i - lo + 1) });
+  }
+  return out;
+}
+
+// One dot per sample, drawn as a single path of zero-length round-capped segments
+// (cheap even for thousands of points).
+function dotsPath(points: Point[], x: (t: number) => number, y: (v: number) => number): string {
+  return points.map((p) => `M${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}h0`).join("");
+}
+
 function formatTime(t: number, spanMs: number): string {
   const d = new Date(t);
   if (spanMs > 24 * 3600 * 1000) {
@@ -48,6 +70,8 @@ function formatTime(t: number, spanMs: number): string {
 
 export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, outdoor = [], fires = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+
+  const smooth = useMemo(() => rollingAverage(data, SMOOTH_MS), [data]);
 
   const geo = useMemo(() => {
     if (data.length === 0) return null;
@@ -91,7 +115,7 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
   const { tMin, tMax, ticks, x, y, xTicks } = geo;
   const spanMs = tMax - tMin;
   const outPath = outdoor.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const path = data.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const path = smooth.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
 
   function onMove(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -110,16 +134,15 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
 
   const hp = hover !== null ? data[hover] : null;
   // Outdoor reading closest in time to the hovered indoor point (readings are 15 min apart).
+  const hoverAvg = hover !== null ? smooth[hover] : null;
   const hoverOut = hp && outdoor.length ? outdoor.reduce((a, b) => (Math.abs(b.t - hp.t) < Math.abs(a.t - hp.t) ? b : a)) : null;
 
   return (
     <div className="chart-wrap">
-      {outdoor.length > 0 && (
-        <div className="legend">
-          <span style={{ "--swatch": color } as React.CSSProperties}>Indoor</span>
-          <span style={{ "--swatch": "var(--outdoor)" } as React.CSSProperties}>Outdoor</span>
-        </div>
-      )}
+      <div className="legend">
+        <span style={{ "--swatch": color } as React.CSSProperties}>Indoor (dots = readings, line = 30 min average)</span>
+        {outdoor.length > 0 && <span style={{ "--swatch": "var(--outdoor)" } as React.CSSProperties}>Outdoor</span>}
+      </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -154,11 +177,13 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
         {outdoor.length > 0 && (
           <path d={outPath} fill="none" stroke="var(--outdoor)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         )}
-        {outdoor.length === 1 && <circle cx={x(outdoor[0].t)} cy={y(outdoor[0].v)} r={4} fill="var(--outdoor)" />}
+        {outdoor.length > 0 && (
+          <path d={dotsPath(outdoor, x, y)} stroke="var(--outdoor)" strokeWidth={5} strokeLinecap="round" />
+        )}
 
-        {/* data line */}
-        <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        {data.length === 1 && <circle cx={x(data[0].t)} cy={y(data[0].v)} r={4} fill={color} />}
+        {/* individual indoor readings, then the smoothed line on top */}
+        <path d={dotsPath(data, x, y)} stroke={color} strokeWidth={data.length > 3000 ? 2 : 4} strokeLinecap="round" opacity={0.45} />
+        <path d={path} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
 
         {/* fire starts, sitting on the x-axis */}
         {fires.map(({ t, event }) => (
@@ -188,6 +213,11 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
           {hoverOut && (
             <span>
               Outdoor {hoverOut.v.toFixed(decimals)} {unit}
+            </span>
+          )}
+          {hoverAvg && (
+            <span>
+              30 min avg {hoverAvg.v.toFixed(decimals + 1)} {unit}
             </span>
           )}
           <span>{new Date(hp.t).toLocaleString()}</span>

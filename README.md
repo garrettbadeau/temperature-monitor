@@ -140,7 +140,7 @@ NEXT_PUBLIC_API_URL=http://<api-host>:3500 npm run build
 
 The sketch is `embedded/temperature-monitor.ino`, built for Device OS **2.0.1**. It
 reads the sensor every 2 seconds, prints readings over USB serial, joins Wi-Fi,
-and POSTs a reading to the API every 10 seconds. It stays off the Particle cloud
+and POSTs a reading to the API every minute. It stays off the Particle cloud
 (`SYSTEM_MODE(SEMI_AUTOMATIC)`), so no device claim is needed.
 
 ### Configure

@@ -13,7 +13,7 @@ const unsigned long WIFI_TIMEOUT_MS = 30000;  // how long to wait for a connecti
 // ---- API settings: the machine running `docker compose up` in /api (from .env) ----
 const IPAddress API_IP(SECRET_API_IP);
 const uint16_t  API_PORT = SECRET_API_PORT;
-const unsigned long POST_INTERVAL_MS = 10000;  // how often to send a reading
+const unsigned long POST_INTERVAL_MS = 60000;  // how often to send a reading
 
 #define DHT_PIN  D2
 #define DHT_TYPE DHT11
