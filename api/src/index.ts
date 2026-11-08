@@ -2,6 +2,8 @@ import "./env"; // must be first: loads the root .env
 import express, { Request, Response } from "express";
 import { initDb, pool } from "./db";
 import { startOutdoorPoller } from "./outdoor";
+import { heatLossHandler, woodConfig } from "./heatLoss";
+import { woodForecastHandler } from "./woodForecast";
 
 const app = express();
 app.use(express.json());
@@ -157,10 +159,17 @@ app.get("/data", async (req: Request, res: Response) => {
   }
 });
 
+// GET /heat-loss — rolling UA (kW/degC) and kWh per degree-day from stove loads. See heatLoss.ts.
+app.get("/heat-loss", heatLossHandler);
+
+// GET /wood-forecast — when the wood runs out. See woodForecast.ts.
+app.get("/wood-forecast", woodForecastHandler);
+
 const port = Number(process.env.API_PORT ?? 3500);
 
 initDb()
   .then(() => {
+    woodConfig(); // fail fast on bad WOOD_* / STOVE_EFFICIENCY values
     app.listen(port, () => console.log(`API listening on http://localhost:${port}`));
     startOutdoorPoller();
   })

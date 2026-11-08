@@ -40,6 +40,13 @@ export async function initDb(): Promise<void> {
       timestamp    TIMESTAMPTZ NOT NULL UNIQUE
     )
   `);
+  // Hourly outdoor temperature (Open-Meteo), keyed by the start of the hour (UTC).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS outdoor_hourly (
+      hour   TIMESTAMPTZ PRIMARY KEY,
+      temp_c DOUBLE PRECISION NOT NULL
+    )
+  `);
   // Event kind for each fire start. Rows from before this column existed were
   // single button presses, so they become 'stoke'.
   await pool.query(`

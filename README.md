@@ -32,7 +32,7 @@ cp .env.example .env
 | Variables | Used by |
 |-----------|---------|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | `docker-compose.yml`, and the API when run outside Docker |
-| `API_PORT`, `CORS_ORIGIN`, `WEB_PORT`, `OUTDOOR_LAT`, `OUTDOOR_LON` | the API (and the published port in `docker-compose.yml`) |
+| `API_PORT`, `CORS_ORIGIN`, `WEB_PORT`, `OUTDOOR_LAT`, `OUTDOOR_LON`, `WOOD_KG_PER_LOAD`, `WOOD_KWH_PER_KG`, `STOVE_EFFICIENCY`, `STEADY_TOLERANCE_C`, `WOOD_PURCHASED_CORDS`, `WOOD_KG_PER_CORD`, `TARGET_INDOOR_F` | the API (and the published port in `docker-compose.yml`) |
 | `WIFI_SSID`, `WIFI_PASSWORD`, `API_IP` (plus `API_PORT`) | the firmware, via `embedded/flash.sh` |
 | `NEXT_PUBLIC_API_URL` | the web app, baked in at build time |
 
@@ -102,6 +102,48 @@ curl "http://localhost:3500/data?start=2026-11-06T00:00:00Z&end=2026-11-07T00:00
 [Open-Meteo](https://open-meteo.com) (free, no API key) every 15 minutes for the current outdoor
 temperature and humidity and stores it in `outdoor_readings`. Leave them blank to disable it.
 
+**`GET /heat-loss?windowHours=48&start=<ISO>&end=<ISO>&steadyOnly=1`** estimates the
+house's heat-loss coefficient from wood-stove loads. All parameters are optional
+(defaults: 48-hour windows over the last 14 days). It returns one rolling window per
+hour:
+
+- `degreeHours`: the sum over each hour of `max(0, indoor − outdoor)`, using the hourly
+  mean indoor temperature and Open-Meteo's hourly outdoor temperature. There is no fixed
+  base temperature, so it floats with how warm the house actually was.
+- `woodKwh`: loads × `WOOD_KG_PER_LOAD` × `WOOD_KWH_PER_KG` × `STOVE_EFFICIENCY`. Every
+  `cold-start` and `stoke` counts as one load. The defaults are 9 kg, 4.7 kWh/kg and 0.72
+  (HHV basis), or 30.5 kWh delivered per load.
+- `ua` (kW/°C) = `woodKwh / degreeHours`, and `kwhPerDegreeDay` = 24 × `ua` (kWh per °C-day).
+- `steady`: whether the indoor temperature at the end of the window is within
+  `STEADY_TOLERANCE_C` of the start. Stored heat only cancels out in steady windows, so use
+  `steadyOnly=1` to keep just those.
+- `coverage` is the fraction of hours that had both indoor and outdoor data. `ua` is `null`
+  below 80%.
+
+Hourly outdoor temperatures are fetched from Open-Meteo every hour. On startup the API
+backfills them back to the first indoor reading (up to 92 days).
+
+Caveats: moisture content and stove efficiency dominate the error, the DHT11's ±2 °C offset
+shifts absolute values directly, and solar and internal gains make UA look better than it is.
+A single window with a few loads is noisy, so prefer 7-day windows for a stable figure.
+
+**`GET /wood-forecast[?cords=5&targetF=70&ua=<kW/°C>]`** estimates when the wood runs out:
+
+1. **UA** is measured over everything logged since the first fire (the same math as
+   `/heat-loss`, as one long window). `ua=` overrides it for what-if runs.
+2. **Wood left** is `WOOD_PURCHASED_CORDS` minus what the logged loads burned (each load is
+   `WOOD_KG_PER_LOAD`). A cord is `WOOD_KG_PER_CORD` kg (default 1,400) at the same delivered
+   kWh/kg as above. The cords are assumed to be on hand when logging started.
+3. **Weather** is last winter's hourly temperatures for the same calendar hours (fetched
+   from Open-Meteo's archive on first use), through June 1. Heat needed per hour is
+   `UA × max(0, target − outdoor)` with the target at `TARGET_INDOOR_F` (70 °F).
+
+It returns the run-out date plus an earliest/latest range (UA ±20%), the cords needed for
+the whole season, and wood remaining per day. When there isn't enough data (under 24 hours
+since the first fire, or under 80% indoor/outdoor overlap), `forecast` is `null` with a
+`reason`. `estimate.confidence` is `low` with fewer than 20 loads, under 7 days of data, or a
+drifting indoor temperature.
+
 **`GET /health`** returns `{ "ok": true }`.
 
 CORS is open to any origin by default. Set `CORS_ORIGIN` in `.env` to restrict it.
@@ -119,7 +161,9 @@ npm run dev                       # http://localhost:3500 (reads the top-level .
 
 A static Next.js export (`output: 'export'`) with temperature and humidity line
 charts, a time-range picker (1 hour, 6 hours, 24 hours, 7 days, custom) and a data
-table. Rolling ranges refresh every 10 seconds.
+table. Rolling ranges refresh every 10 seconds. Below the climate charts, a rolling
+heat-loss (UA) chart (24 hour, 48 hour or 7 day windows, last 30 days, steady windows
+only) and a wood-supply forecast card show the `/heat-loss` and `/wood-forecast` results.
 
 ```
 cd web

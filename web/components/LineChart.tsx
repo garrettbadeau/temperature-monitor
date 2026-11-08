@@ -20,6 +20,9 @@ type Props = {
   tickStep?: number; // y-axis tick spacing when a fixed domain is given
   outdoor?: Point[]; // outdoor series drawn behind the indoor line
   fires?: FireMark[]; // fire events, drawn as icons on the x-axis
+  smoothMs?: number; // trailing-average window for the line; 0 draws the raw points as the line
+  dots?: boolean; // draw a dot per sample (default true)
+  legend?: string; // legend text; defaults to the indoor-readings description when smoothing
 };
 
 const W = 720;
@@ -38,7 +41,7 @@ function niceTicks(min: number, max: number, minStep: number, count = 4): number
   return ticks;
 }
 
-const SMOOTH_MS = 30 * 60 * 1000; // trailing window for the smoothed indoor line
+const DEFAULT_SMOOTH_MS = 30 * 60 * 1000; // trailing window for the smoothed indoor line
 
 // Trailing time-window mean: each point averages the readings from the previous
 // SMOOTH_MS up to and including itself. `data` must be sorted by time.
@@ -62,16 +65,19 @@ function dotsPath(points: Point[], x: (t: number) => number, y: (v: number) => n
 
 function formatTime(t: number, spanMs: number): string {
   const d = new Date(t);
+  if (spanMs > 3 * 24 * 3600 * 1000) {
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
   if (spanMs > 24 * 3600 * 1000) {
     return d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric" });
   }
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, outdoor = [], fires = [] }: Props) {
+export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, outdoor = [], fires = [], smoothMs = DEFAULT_SMOOTH_MS, dots = true, legend }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
-  const smooth = useMemo(() => rollingAverage(data, SMOOTH_MS), [data]);
+  const smooth = useMemo(() => (smoothMs > 0 ? rollingAverage(data, smoothMs) : data), [data, smoothMs]);
 
   const geo = useMemo(() => {
     if (data.length === 0) return null;
@@ -132,6 +138,7 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
     setHover(best);
   }
 
+  const legendText = legend ?? (smoothMs > 0 ? `Indoor (dots = readings, line = ${Math.round(smoothMs / 60000)} min average)` : "");
   const hp = hover !== null ? data[hover] : null;
   // Outdoor reading closest in time to the hovered indoor point (readings are 15 min apart).
   const hoverAvg = hover !== null ? smooth[hover] : null;
@@ -140,7 +147,7 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
   return (
     <div className="chart-wrap">
       <div className="legend">
-        <span style={{ "--swatch": color } as React.CSSProperties}>Indoor (dots = readings, line = 30 min average)</span>
+        {legendText && <span style={{ "--swatch": color } as React.CSSProperties}>{legendText}</span>}
         {outdoor.length > 0 && <span style={{ "--swatch": "var(--outdoor)" } as React.CSSProperties}>Outdoor</span>}
       </div>
       <svg
@@ -182,7 +189,9 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
         )}
 
         {/* individual indoor readings, then the smoothed line on top */}
-        <path d={dotsPath(data, x, y)} stroke={color} strokeWidth={data.length > 3000 ? 2 : 4} strokeLinecap="round" opacity={0.45} />
+        {dots && (
+          <path d={dotsPath(data, x, y)} stroke={color} strokeWidth={data.length > 3000 ? 2 : 4} strokeLinecap="round" opacity={0.45} />
+        )}
         <path d={path} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
 
         {/* fire starts, sitting on the x-axis */}
@@ -215,9 +224,9 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
               Outdoor {hoverOut.v.toFixed(decimals)} {unit}
             </span>
           )}
-          {hoverAvg && (
+          {hoverAvg && smoothMs > 0 && (
             <span>
-              30 min avg {hoverAvg.v.toFixed(decimals + 1)} {unit}
+              {Math.round(smoothMs / 60000)} min avg {hoverAvg.v.toFixed(decimals + 1)} {unit}
             </span>
           )}
           <span>{new Date(hp.t).toLocaleString()}</span>

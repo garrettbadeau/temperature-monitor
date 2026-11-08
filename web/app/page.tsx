@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import LineChart, { type FireMark, type Point } from "@/components/LineChart";
+import { HeatLossCard, WoodForecastCard } from "@/components/HeatLossPanels";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3500";
 const REFRESH_MS = 10000;
@@ -153,6 +154,9 @@ export default function Home() {
           <LineChart title="Humidity" data={humData} outdoor={outHumData} unit="%" color="var(--series-2)" fires={fires} domain={[0, 100]} tickStep={25} />
         )}
       </section>
+
+      <HeatLossCard apiUrl={API_URL} />
+      <WoodForecastCard apiUrl={API_URL} />
 
       <section className="card">
         <button className="link-button" onClick={() => setShowTable((s) => !s)} aria-expanded={showTable}>
