@@ -20,7 +20,7 @@ type Props = {
   tickStep?: number; // y-axis tick spacing when a fixed domain is given
   outdoor?: Point[]; // outdoor series drawn behind the indoor line
   fires?: FireMark[]; // fire events, drawn as icons on the x-axis
-  smoothMs?: number; // trailing-average window for the line; 0 draws the raw points as the line
+  smoothMs?: number; // centered-mean window for the line, in ms; 0 draws the raw points as the line
   dots?: boolean; // draw a dot per sample (default true)
   legend?: string; // legend text; defaults to the indoor-readings description when smoothing
 };
@@ -41,20 +41,68 @@ function niceTicks(min: number, max: number, minStep: number, count = 4): number
   return ticks;
 }
 
-const DEFAULT_SMOOTH_MS = 30 * 60 * 1000; // trailing window for the smoothed indoor line
+const DEFAULT_SMOOTH_MS = 10 * 60 * 1000; // centered window for the smoothed indoor line
 
-// Trailing time-window mean: each point averages the readings from the previous
-// SMOOTH_MS up to and including itself. `data` must be sorted by time.
-function rollingAverage(data: Point[], windowMs: number): Point[] {
+// Centered time-window mean: each point averages the readings within +/- windowMs/2 of
+// it, so the line has no lag. Near the ends the window just has fewer readings.
+// `data` must be sorted by time.
+function centeredMean(data: Point[], windowMs: number): Point[] {
+  const half = windowMs / 2;
   const out: Point[] = [];
   let lo = 0;
+  let hi = 0; // data[lo..hi) is the current window
   let sum = 0;
   for (let i = 0; i < data.length; i++) {
-    sum += data[i].v;
-    while (data[i].t - data[lo].t >= windowMs) sum -= data[lo++].v;
-    out.push({ t: data[i].t, v: sum / (i - lo + 1) });
+    while (hi < data.length && data[hi].t <= data[i].t + half) sum += data[hi++].v;
+    while (data[lo].t < data[i].t - half) sum -= data[lo++].v;
+    out.push({ t: data[i].t, v: sum / (hi - lo) });
   }
   return out;
+}
+
+// SVG path through the points as a monotone cubic curve (Fritsch-Carlson): smooth, passes
+// through every point, and never overshoots between neighbours, so it can't invent peaks.
+// `pts` are [x, y] in screen space, sorted by x.
+function monotonePath(pts: [number, number][]): string {
+  const n = pts.length;
+  const f = (v: number) => v.toFixed(1);
+  if (n === 0) return "";
+  if (n === 1) return `M${f(pts[0][0])},${f(pts[0][1])}`;
+
+  const dx: number[] = [];
+  const sec: number[] = []; // secant slopes
+  for (let i = 0; i < n - 1; i++) {
+    dx.push(pts[i + 1][0] - pts[i][0]);
+    sec.push(dx[i] > 0 ? (pts[i + 1][1] - pts[i][1]) / dx[i] : 0);
+  }
+  const m: number[] = new Array(n);
+  m[0] = sec[0];
+  m[n - 1] = sec[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = sec[i - 1] * sec[i] <= 0 ? 0 : (sec[i - 1] + sec[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (sec[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / sec[i];
+    const b = m[i + 1] / sec[i];
+    const h = a * a + b * b;
+    if (h > 9) {
+      const t = 3 / Math.sqrt(h);
+      m[i] = t * a * sec[i];
+      m[i + 1] = t * b * sec[i];
+    }
+  }
+
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const k = dx[i] / 3;
+    d += `C${f(x0 + k)},${f(y0 + m[i] * k)} ${f(x1 - k)},${f(y1 - m[i + 1] * k)} ${f(x1)},${f(y1)}`;
+  }
+  return d;
 }
 
 // One dot per sample, drawn as a single path of zero-length round-capped segments
@@ -77,7 +125,7 @@ function formatTime(t: number, spanMs: number): string {
 export default function LineChart({ title, data, unit, color, decimals = 0, domain, tickStep, outdoor = [], fires = [], smoothMs = DEFAULT_SMOOTH_MS, dots = true, legend }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
-  const smooth = useMemo(() => (smoothMs > 0 ? rollingAverage(data, smoothMs) : data), [data, smoothMs]);
+  const smooth = useMemo(() => (smoothMs > 0 ? centeredMean(data, smoothMs) : data), [data, smoothMs]);
 
   const geo = useMemo(() => {
     if (data.length === 0) return null;
@@ -120,8 +168,8 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
 
   const { tMin, tMax, ticks, x, y, xTicks } = geo;
   const spanMs = tMax - tMin;
-  const outPath = outdoor.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const path = smooth.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const outPath = monotonePath(outdoor.map((p) => [x(p.t), y(p.v)]));
+  const path = monotonePath(smooth.map((p) => [x(p.t), y(p.v)]));
 
   function onMove(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -138,7 +186,7 @@ export default function LineChart({ title, data, unit, color, decimals = 0, doma
     setHover(best);
   }
 
-  const legendText = legend ?? (smoothMs > 0 ? `Indoor (dots = readings, line = ${Math.round(smoothMs / 60000)} min average)` : "");
+  const legendText = legend ?? (smoothMs > 0 ? `Indoor (dots = readings, line = ${Math.round(smoothMs / 60000)} min centered average)` : "");
   const hp = hover !== null ? data[hover] : null;
   // Outdoor reading closest in time to the hovered indoor point (readings are 15 min apart).
   const hoverAvg = hover !== null ? smooth[hover] : null;

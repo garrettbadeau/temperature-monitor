@@ -87,7 +87,8 @@ returns `201` with the saved row, or `400` if a field is missing or invalid
 **`POST /start-fire`** records a fire event at the current server time. The body is
 `{ "event": "cold-start" | "stoke" }` (default `stoke`). It returns `201` with
 `{ id, event, timestamp }`, or `400` for an unknown event. The Photon's SETUP button
-calls it: a short press is a `stoke`, holding it 5 seconds is a `cold-start`.
+calls it with a `stoke` on each click. `cold-start` is still accepted (older rows use it)
+but the firmware no longer sends it.
 
 **`GET /data?start=<ISO>&end=<ISO>`** returns `{ "readings": [...], "starts": [...], "outdoor": [...] }`,
 all oldest first and filtered to `start <= timestamp <= end` (`starts` are fire
@@ -183,8 +184,9 @@ NEXT_PUBLIC_API_URL=http://<api-host>:3500 npm run build
 ## Firmware (`embedded/`)
 
 The sketch is `embedded/temperature-monitor.ino`, built for Device OS **2.0.1**. It
-reads the sensor every 2 seconds, prints readings over USB serial, joins Wi-Fi,
-and POSTs a reading to the API every minute. It stays off the Particle cloud
+reads the sensor every 60 seconds, prints each reading over USB serial, joins Wi-Fi,
+and POSTs the reading to the API. Clicking the SETUP button records a stoke
+(`POST /start-fire`) and plays a red LED animation. It stays off the Particle cloud
 (`SYSTEM_MODE(SEMI_AUTOMATIC)`), so no device claim is needed.
 
 ### Configure
