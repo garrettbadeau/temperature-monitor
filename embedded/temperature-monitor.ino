@@ -18,12 +18,10 @@ const uint16_t  API_PORT = SECRET_API_PORT;
 #define DHT_TYPE DHT11
 
 const unsigned long SAMPLE_INTERVAL_MS = 60000;  // read the sensor and POST a reading this often
-const unsigned long RETRY_INTERVAL_MS  = 5000;   // after a failed sensor read, try again sooner
+const unsigned long RETRY_INTERVAL_MS  = 5000;   // after a failed sensor read, try again this soon
 
 void dht_wrapper();  // must be declared before the sensor object
 PietteTech_DHT dht(DHT_PIN, DHT_TYPE, dht_wrapper);
-unsigned long lastSample = 0;
-bool sampledOnce = false;  // sample right away at boot instead of waiting a full interval
 
 // Join Wi-Fi only; don't connect to the Particle cloud (no account needed).
 SYSTEM_MODE(SEMI_AUTOMATIC);
@@ -117,21 +115,105 @@ void onButtonClick(system_event_t event, int clicks) {
     stokeRequested = true;
 }
 
-// We own the RGB LED: solid green normally, red animation on a stoke.
+// We own the RGB LED: solid green normally, then a timed, non-blocking sequence for
+// button feedback. Red = stoke delivered to the API; amber = stoke NOT delivered.
 void ledGreen() { RGB.color(0, 255, 0); }
-void ledRed()   { RGB.color(255, 0, 0); }
+void ledOff()   { RGB.color(0, 0, 0); }
 
-// Blink red 3 times quickly, stay red for 3 seconds, then back to green.
-void stokeLedAnimation() {
-    for (int i = 0; i < 3; i++) {
-        ledRed();
-        delay(100);
-        RGB.color(0, 0, 0);
-        delay(100);
+const unsigned long LED_BLINK_MS = 100;   // each on/off half-period of the quick blinks
+const unsigned long LED_HOLD_MS  = 3000;  // solid color after the blinks
+const int           LED_BLINKS   = 3;
+
+struct LedSequence {
+    bool active = false;
+    uint8_t r = 0, g = 0, b = 0;
+    int step = 0;                 // 0..2*LED_BLINKS-1: blink on/off; 2*LED_BLINKS: hold
+    unsigned long stepStarted = 0;
+} led;
+
+void ledShowStep() {
+    bool on = led.step >= 2 * LED_BLINKS || led.step % 2 == 0;
+    if (on) RGB.color(led.r, led.g, led.b);
+    else ledOff();
+}
+
+// Blink the color LED_BLINKS times, hold it for LED_HOLD_MS, then back to green.
+void ledStartSequence(uint8_t r, uint8_t g, uint8_t b) {
+    led.active = true;
+    led.r = r; led.g = g; led.b = b;
+    led.step = 0;
+    led.stepStarted = millis();
+    ledShowStep();
+}
+
+// Call every loop(); advances the sequence without blocking.
+void ledUpdate() {
+    if (!led.active) return;
+    unsigned long duration = led.step >= 2 * LED_BLINKS ? LED_HOLD_MS : LED_BLINK_MS;
+    if (millis() - led.stepStarted < duration) return;  // rollover-safe
+    led.step++;
+    if (led.step > 2 * LED_BLINKS) {
+        led.active = false;
+        ledGreen();
+        return;
     }
-    ledRed();
-    delay(3000);
-    ledGreen();
+    led.stepStarted = millis();
+    ledShowStep();
+}
+
+// Handle a pending SETUP-button click: try to report the stoke, then show whether it
+// was delivered (red) or not (amber).
+void handleStokeButton() {
+    if (!stokeRequested) return;
+    stokeRequested = false;
+
+    bool delivered = false;
+    if (WiFi.ready()) {
+        Serial.println("Button clicked: reporting stoke");
+        delivered = postStoke();
+        if (!delivered) Serial.println("Stoke POST failed; stoke not recorded");
+    } else {
+        Serial.println("Button clicked but Wi-Fi is down; stoke not sent");
+    }
+
+    if (delivered) ledStartSequence(255, 0, 0);
+    else ledStartSequence(255, 120, 0);
+}
+
+// ---- Sampling schedule ----
+// lastAttempt is when we last tried to read the sensor; sampleDelayMs is how long to
+// wait after that attempt before trying again (full interval on success, short on failure).
+unsigned long lastAttempt = 0;
+unsigned long sampleDelayMs = 0;  // 0 so the first sample happens right away at boot
+
+bool sampleDue() {
+    return millis() - lastAttempt >= sampleDelayMs;  // unsigned: safe across millis() rollover
+}
+
+// Read the sensor, print it, and POST it if Wi-Fi is up. Returns true if the read succeeded.
+bool readAndReportSample() {
+    int result = dht.acquireAndWait(1000);
+    if (result != DHTLIB_OK) {
+        Serial.printlnf("Failed to read from DHT11 (error %d)", result);
+        return false;
+    }
+
+    float tempC    = dht.getCelsius();
+    float humidity = dht.getHumidity();
+    Serial.printlnf("Temperature: %.1f C (%.1f F)  Humidity: %.0f%%  Wi-Fi: %s",
+                    tempC, dht.getFahrenheit(), humidity,
+                    WiFi.ready() ? "connected" : "disconnected");
+
+    if (WiFi.ready()) {
+        postReading(tempC, humidity);
+    }
+    return true;
+}
+
+void sampleIfDue() {
+    if (!sampleDue()) return;
+    lastAttempt = millis();
+    sampleDelayMs = readAndReportSample() ? SAMPLE_INTERVAL_MS : RETRY_INTERVAL_MS;
 }
 
 void setup() {
@@ -155,35 +237,7 @@ void loop() {
         WiFi.connect();
     }
 
-    if (stokeRequested) {
-        stokeRequested = false;
-        if (WiFi.ready()) {
-            Serial.println("Button clicked: reporting stoke");
-            postStoke();
-        } else {
-            Serial.println("Button clicked but Wi-Fi is down; stoke not sent");
-        }
-        stokeLedAnimation();
-    }
-
-    if (sampledOnce && millis() - lastSample < SAMPLE_INTERVAL_MS) return;
-    sampledOnce = true;
-    lastSample = millis();
-
-    int result = dht.acquireAndWait(1000);
-    if (result != DHTLIB_OK) {
-        Serial.printlnf("Failed to read from DHT11 (error %d)", result);
-        lastSample = millis() - SAMPLE_INTERVAL_MS + RETRY_INTERVAL_MS;  // retry soon
-        return;
-    }
-
-    float tempC    = dht.getCelsius();
-    float humidity = dht.getHumidity();
-    Serial.printlnf("Temperature: %.1f C (%.1f F)  Humidity: %.0f%%  Wi-Fi: %s",
-                    tempC, dht.getFahrenheit(), humidity,
-                    WiFi.ready() ? "connected" : "disconnected");
-
-    if (WiFi.ready()) {
-        postReading(tempC, humidity);
-    }
+    handleStokeButton();
+    ledUpdate();
+    sampleIfDue();
 }
