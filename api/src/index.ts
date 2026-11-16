@@ -1,17 +1,17 @@
-import "./env"; // must be first: loads the root .env
+import { config } from "./config"; // first: loads and validates all configuration
 import express, { Request, Response } from "express";
 import { initDb, pool } from "./db";
 import { startOutdoorPoller } from "./outdoor";
-import { heatLossHandler, woodConfig } from "./heatLoss";
+import { heatLossHandler } from "./heatLoss";
+import { parseTimeRange, withErrorHandling } from "./requestParsing";
 import { woodForecastHandler } from "./woodForecast";
 
 const app = express();
 app.use(express.json());
 
 // Allow the static web app (served from a different origin) to call this API.
-const ALLOWED_ORIGIN = process.env.CORS_ORIGIN ?? "*";
 app.use((req: Request, res: Response, next) => {
-  res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+  res.setHeader("Access-Control-Allow-Origin", config.corsOrigin);
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") {
@@ -95,29 +95,8 @@ app.post("/start-fire", async (req: Request, res: Response) => {
 // oldest first. Both params are optional.
 const MAX_ROWS = 10000;
 
-function parseDateParam(value: unknown): Date | null | undefined {
-  if (value === undefined || value === "") return undefined; // not provided
-  if (typeof value !== "string") return null; // invalid
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-app.get("/data", async (req: Request, res: Response) => {
-  const start = parseDateParam(req.query.start);
-  const end = parseDateParam(req.query.end);
-
-  if (start === null) {
-    res.status(400).json({ error: "start must be an ISO-8601 date string" });
-    return;
-  }
-  if (end === null) {
-    res.status(400).json({ error: "end must be an ISO-8601 date string" });
-    return;
-  }
-  if (start && end && start > end) {
-    res.status(400).json({ error: "start must be before end" });
-    return;
-  }
+app.get("/data", withErrorHandling("failed to query readings", async (req: Request, res: Response) => {
+  const { start, end } = parseTimeRange(req.query);
 
   const conditions: string[] = [];
   const params: Date[] = [];
@@ -131,33 +110,28 @@ app.get("/data", async (req: Request, res: Response) => {
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
-  try {
-    // Take the most recent MAX_ROWS in range, then return them oldest-first.
-    const { rows } = await pool.query(
-      `SELECT * FROM (
-         SELECT id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
-         FROM readings ${where}
-         ORDER BY timestamp DESC
-         LIMIT ${MAX_ROWS}
-       ) recent
-       ORDER BY timestamp ASC`,
-      params,
-    );
-    const { rows: starts } = await pool.query(
-      `SELECT id, event, timestamp FROM fire_starts ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
-      params,
-    );
-    const { rows: outdoor } = await pool.query(
-      `SELECT temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
-       FROM outdoor_readings ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
-      params,
-    );
-    res.json({ readings: rows, starts, outdoor });
-  } catch (err) {
-    console.error("Failed to query readings:", err);
-    res.status(500).json({ error: "failed to query readings" });
-  }
-});
+  // Take the most recent MAX_ROWS in range, then return them oldest-first.
+  const { rows } = await pool.query(
+    `SELECT * FROM (
+       SELECT id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
+       FROM readings ${where}
+       ORDER BY timestamp DESC
+       LIMIT ${MAX_ROWS}
+     ) recent
+     ORDER BY timestamp ASC`,
+    params,
+  );
+  const { rows: starts } = await pool.query(
+    `SELECT id, event, timestamp FROM fire_starts ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
+    params,
+  );
+  const { rows: outdoor } = await pool.query(
+    `SELECT temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
+     FROM outdoor_readings ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
+    params,
+  );
+  res.json({ readings: rows, starts, outdoor });
+}));
 
 // GET /heat-loss — rolling UA (kW/degC) and kWh per degree-day from stove loads. See heatLoss.ts.
 app.get("/heat-loss", heatLossHandler);
@@ -165,12 +139,9 @@ app.get("/heat-loss", heatLossHandler);
 // GET /wood-forecast — when the wood runs out. See woodForecast.ts.
 app.get("/wood-forecast", woodForecastHandler);
 
-const port = Number(process.env.API_PORT ?? 3500);
-
 initDb()
   .then(() => {
-    woodConfig(); // fail fast on bad WOOD_* / STOVE_EFFICIENCY values
-    app.listen(port, () => console.log(`API listening on http://localhost:${port}`));
+    app.listen(config.port, () => console.log(`API listening on http://localhost:${config.port}`));
     startOutdoorPoller();
   })
   .catch((err) => {

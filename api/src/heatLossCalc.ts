@@ -1,10 +1,12 @@
 // Pure heat-loss math (no database), so it can be tested on its own.
 //
-// For a window of W whole hours ending at hour boundary `end`:
+// For a window of windowHours whole hours ending at hour boundary `end`:
 //   degree-hours = sum over hours of max(0, indoor_mean - outdoor_mean)   (floating base)
 //   wood kWh     = loads * kg/load * kWh/kg * stove efficiency
 //   UA           = wood kWh / degree-hours                                (kW per degree C)
 // All hours are "epoch hours" (floor(unix_ms / 3_600_000)).
+
+import { isoOfEpochHour } from "./time";
 
 export type WoodConfig = {
   kgPerLoad: number;
@@ -13,7 +15,7 @@ export type WoodConfig = {
 };
 
 export type HeatLossWindow = {
-  windowStart: string; // ISO, inclusive
+  windowStart: string; // ISO, inclusive (hour start)
   windowEnd: string; // ISO, exclusive
   loads: number; // cold-starts + stokes in the window
   woodKwh: number; // delivered heat
@@ -38,16 +40,15 @@ export type HeatLossInput = {
   minCoverage: number; // e.g. 0.8
 };
 
-const HOUR_MS = 3600_000;
 const EDGE_HOURS = 2; // hours averaged at each end of a window for the stored-heat check
 
 function meanOf(map: Map<number, number>, from: number, to: number): number | null {
   let sum = 0;
   let n = 0;
-  for (let h = from; h < to; h++) {
-    const v = map.get(h);
-    if (v !== undefined) {
-      sum += v;
+  for (let epochHour = from; epochHour < to; epochHour++) {
+    const temperatureC = map.get(epochHour);
+    if (temperatureC !== undefined) {
+      sum += temperatureC;
       n++;
     }
   }
@@ -55,16 +56,16 @@ function meanOf(map: Map<number, number>, from: number, to: number): number | nu
 }
 
 export function computeHeatLoss(input: HeatLossInput): HeatLossWindow[] {
-  const { windowHours: W, indoor, outdoor, wood, steadyTolC, minCoverage } = input;
-  const kwhPerLoad = wood.kgPerLoad * wood.kwhPerKg * wood.efficiency;
+  const { windowHours, indoor, outdoor, wood, steadyTolC, minCoverage } = input;
+  const deliveredKwhPerLoad = wood.kgPerLoad * wood.kwhPerKg * wood.efficiency;
   const loadHours = [...input.loadHours].sort((a, b) => a - b);
-  const edge = Math.min(EDGE_HOURS, Math.max(1, Math.floor(W / 4)));
+  const edge = Math.min(EDGE_HOURS, Math.max(1, Math.floor(windowHours / 4)));
   const out: HeatLossWindow[] = [];
 
   let lo = 0; // loadHours index of the first event with hour >= window start
   let hi = 0; // index of the first event with hour >= window end
   for (let end = input.firstEndHour; end <= input.lastEndHour; end++) {
-    const start = end - W;
+    const start = end - windowHours;
     while (lo < loadHours.length && loadHours[lo] < start) lo++;
     if (hi < lo) hi = lo;
     while (hi < loadHours.length && loadHours[hi] < end) hi++;
@@ -72,25 +73,25 @@ export function computeHeatLoss(input: HeatLossInput): HeatLossWindow[] {
 
     let degreeHours = 0;
     let covered = 0;
-    for (let h = start; h < end; h++) {
-      const tin = indoor.get(h);
-      const tout = outdoor.get(h);
-      if (tin === undefined || tout === undefined) continue;
-      degreeHours += Math.max(0, tin - tout);
+    for (let epochHour = start; epochHour < end; epochHour++) {
+      const indoorC = indoor.get(epochHour);
+      const outdoorC = outdoor.get(epochHour);
+      if (indoorC === undefined || outdoorC === undefined) continue;
+      degreeHours += Math.max(0, indoorC - outdoorC);
       covered++;
     }
-    const coverage = covered / W;
+    const coverage = covered / windowHours;
 
     const first = meanOf(indoor, start, start + edge);
     const last = meanOf(indoor, end - edge, end);
     const indoorDeltaC = first !== null && last !== null ? last - first : null;
-    const woodKwh = loads * kwhPerLoad;
+    const woodKwh = loads * deliveredKwhPerLoad;
     const ok = coverage >= minCoverage && degreeHours > 0;
     const ua = ok ? woodKwh / degreeHours : null;
 
     out.push({
-      windowStart: new Date(start * HOUR_MS).toISOString(),
-      windowEnd: new Date(end * HOUR_MS).toISOString(),
+      windowStart: isoOfEpochHour(start),
+      windowEnd: isoOfEpochHour(end),
       loads,
       woodKwh,
       degreeHours,
