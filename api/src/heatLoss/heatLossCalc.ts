@@ -6,7 +6,7 @@
 //   UA           = wood kWh / degree-hours                                (kW per degree C)
 // All hours are "epoch hours" (floor(unix_ms / 3_600_000)).
 
-import { isoOfEpochHour } from "./time";
+import { isoOfEpochHour } from "../time/time";
 
 export type WoodConfig = {
   kgPerLoad: number;

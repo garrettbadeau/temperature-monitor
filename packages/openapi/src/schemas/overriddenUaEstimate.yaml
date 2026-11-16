@@ -1,0 +1,16 @@
+description: UA supplied by the caller via the `ua` query parameter.
+type: object
+required: [ua, override, confidence, confidenceNotes]
+properties:
+  ua:
+    type: number
+  override:
+    type: boolean
+    enum: [true]
+  confidence:
+    type: string
+    enum: [ok]
+  confidenceNotes:
+    type: array
+    items:
+      type: string

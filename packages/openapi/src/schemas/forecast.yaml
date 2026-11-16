@@ -1,0 +1,40 @@
+type: object
+required:
+  - runOut
+  - runOutEarliest
+  - runOutLatest
+  - uaSpread
+  - seasonCords
+  - cordsLeftAtSeasonEnd
+  - missingHours
+  - daily
+properties:
+  runOut:
+    type: [string, "null"]
+    format: date-time
+    description: null when the wood lasts past the season end.
+  runOutEarliest:
+    type: [string, "null"]
+    format: date-time
+  runOutLatest:
+    type: [string, "null"]
+    format: date-time
+  uaSpread:
+    type: number
+  seasonCords:
+    type: number
+  cordsLeftAtSeasonEnd:
+    type: number
+  missingHours:
+    type: number
+  daily:
+    type: array
+    items:
+      type: object
+      required: [t, remainingCords]
+      properties:
+        t:
+          type: string
+          format: date-time
+        remainingCords:
+          type: number

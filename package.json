@@ -1,11 +1,14 @@
 {
   "name": "temperature-monitor",
   "private": true,
-  "workspaces": ["api", "packages/*"],
+  "workspaces": [
+    "api",
+    "packages/*"
+  ],
   "scripts": {
     "build": "npm run build -w packages/open-meteo -w packages/openapi && npm run build -w api",
     "typecheck": "npm run build -w packages/open-meteo -w packages/openapi && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w packages/open-meteo -w packages/openapi && npm test --workspaces --if-present",
-    "openapi": "npm run generate -w packages/openapi"
+    "openapi": "npm run build -w packages/openapi"
   }
 }

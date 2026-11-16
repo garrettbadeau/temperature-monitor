@@ -1,0 +1,39 @@
+tags: [analysis]
+operationId: getWoodForecast
+summary: When the wood runs out
+parameters:
+  - name: cords
+    in: query
+    description: Cords purchased (default from server config).
+    schema:
+      type: number
+      exclusiveMinimum: 0
+  - name: targetF
+    in: query
+    description: Indoor target, degF.
+    schema:
+      type: number
+      exclusiveMinimum: 0
+  - name: ua
+    in: query
+    description: Override the measured UA (kW per degC).
+    schema:
+      type: number
+      exclusiveMinimum: 0
+responses:
+  200:
+    description: Forecast, or an explanation of why it is unavailable
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/woodForecastResponse.yaml"
+  400:
+    $ref: "../responses/badRequest.yaml"
+  500:
+    $ref: "../responses/serverError.yaml"
+  503:
+    description: Server is missing OUTDOOR_LAT/OUTDOOR_LON
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/errorResponse.yaml"

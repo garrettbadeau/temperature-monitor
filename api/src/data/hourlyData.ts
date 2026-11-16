@@ -1,7 +1,7 @@
 // Database reads shared by the heat-loss and wood-forecast endpoints. All hours are epoch
 // hours; every range is [fromHour, toHour): first hour included, last excluded.
-import { pool } from "./db";
-import { dateOfEpochHour } from "./time";
+import { pool } from "../db/db";
+import { dateOfEpochHour } from "../time/time";
 
 export type HourlySeries = Map<number, number>; // epoch hour -> degC
 

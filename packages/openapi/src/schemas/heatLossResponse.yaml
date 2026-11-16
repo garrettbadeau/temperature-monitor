@@ -1,0 +1,23 @@
+type: object
+required: [config, windows]
+properties:
+  config:
+    type: object
+    required: [kgPerLoad, kwhPerKg, efficiency, kwhPerLoad, windowHours, steadyTolC]
+    properties:
+      kgPerLoad:
+        type: number
+      kwhPerKg:
+        type: number
+      efficiency:
+        type: number
+      kwhPerLoad:
+        type: number
+      windowHours:
+        type: number
+      steadyTolC:
+        type: number
+  windows:
+    type: array
+    items:
+      $ref: "./heatLossWindow.yaml"

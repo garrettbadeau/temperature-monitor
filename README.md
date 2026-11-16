@@ -159,10 +159,15 @@ npm run dev -w api                # http://localhost:3500 (reads the top-level .
 npm test                          # builds the packages, then runs all workspace tests
 ```
 
-Shared code lives in `packages/`: `open-meteo` validates Open-Meteo responses (zod), and
-`openapi` holds the API's zod schemas and builds the OpenAPI document, served at
-`/openapi.json`. After changing a schema, run `npm run openapi` to refresh
-`packages/openapi/openapi.json` (a test fails if it is stale).
+Shared code lives in `packages/`:
+- `openapi/` is the API description, written as YAML under `src/` (`openapi.yaml` plus
+  `$ref`'d endpoint, schema and response files). `npm run openapi` bundles
+  it with Redocly to `dist/openapi.yaml` and generates TypeScript types with Orval. The API
+  validates every request against the bundled spec and serves it at `/openapi.yaml`. Run
+  `npm run lint -w packages/openapi` to lint it.
+- `open-meteo/` validates Open-Meteo responses with zod.
+
+API code is grouped by module (`api/src/<module>/`), with each test next to its source.
 
 ## Web app (`web/`)
 

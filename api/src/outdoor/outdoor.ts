@@ -1,7 +1,7 @@
-import { config } from "./config";
-import { pool } from "./db";
+import { config } from "../config/config";
+import { pool } from "../db/db";
 import { parseCurrentConditions, parseHourlyTemperatures } from "@temperature-monitor/open-meteo";
-import { DAY_MS, dateOfEpochHour, epochHourOf, HOUR_MS } from "./time";
+import { DAY_MS, dateOfEpochHour, epochHourOf, HOUR_MS } from "../time/time";
 
 // Polls Open-Meteo (free, no API key) for current outdoor conditions at OUTDOOR_LAT /
 // OUTDOOR_LON and stores them in outdoor_readings. Open-Meteo refreshes "current"

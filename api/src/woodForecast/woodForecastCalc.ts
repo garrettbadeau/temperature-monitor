@@ -5,7 +5,7 @@
 // time for any UA is just where cumulative degree-hours reach remainingKwh / UA.
 // "Outdoor" for each future hour is last year's temperature for the same calendar hour.
 
-import { dateOfEpochHour, epochHourOf, isoOfEpochHour } from "./time";
+import { dateOfEpochHour, epochHourOf, isoOfEpochHour } from "../time/time";
 
 export function shiftBackOneYear(epochHour: number): number {
   const date = dateOfEpochHour(epochHour);

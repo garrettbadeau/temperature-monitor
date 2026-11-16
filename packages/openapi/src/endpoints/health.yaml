@@ -1,0 +1,14 @@
+tags: [readings]
+operationId: getHealth
+summary: Liveness check
+responses:
+  200:
+    description: Service is up
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [ok]
+          properties:
+            ok:
+              type: boolean

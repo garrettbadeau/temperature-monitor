@@ -1,0 +1,39 @@
+type: object
+required:
+  - windowStart
+  - windowEnd
+  - loads
+  - woodKwh
+  - degreeHours
+  - coverage
+  - indoorDeltaC
+  - steady
+  - ua
+  - kwhPerDegreeDay
+  - loadsPer100DegreeHours
+properties:
+  windowStart:
+    type: string
+    format: date-time
+  windowEnd:
+    type: string
+    format: date-time
+  loads:
+    type: number
+  woodKwh:
+    type: number
+  degreeHours:
+    type: number
+  coverage:
+    type: number
+  indoorDeltaC:
+    type: [number, "null"]
+  steady:
+    type: boolean
+  ua:
+    type: [number, "null"]
+    description: kW per degC
+  kwhPerDegreeDay:
+    type: [number, "null"]
+  loadsPer100DegreeHours:
+    type: [number, "null"]

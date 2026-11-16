@@ -1,0 +1,33 @@
+openapi: "3.1.0"
+info:
+  version: 1.0.0
+  title: Temperature Monitor
+servers:
+  - url: http://localhost:3500
+    description: Development (the web app reaches the API through nginx at /api)
+tags:
+  - name: readings
+    description: indoor and outdoor temperature readings
+  - name: fire
+    description: wood stove events
+  - name: analysis
+    description: heat-loss and wood forecasting
+paths:
+  /health:
+    get:
+      $ref: "./endpoints/health.yaml"
+  /capture:
+    post:
+      $ref: "./endpoints/capture.yaml"
+  /start-fire:
+    post:
+      $ref: "./endpoints/startFire.yaml"
+  /data:
+    get:
+      $ref: "./endpoints/data.yaml"
+  /heat-loss:
+    get:
+      $ref: "./endpoints/heatLoss.yaml"
+  /wood-forecast:
+    get:
+      $ref: "./endpoints/woodForecast.yaml"

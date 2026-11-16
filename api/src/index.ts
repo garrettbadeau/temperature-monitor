@@ -1,11 +1,12 @@
-import { config } from "./config"; // first: loads and validates all configuration
-import express, { Request, Response } from "express";
-import { initDb, pool } from "./db";
-import { startOutdoorPoller } from "./outdoor";
-import { heatLossHandler } from "./heatLoss";
-import { buildOpenApiDocument, CaptureBody, StartFireBody } from "@temperature-monitor/openapi";
-import { parseBody, parseTimeRange, withErrorHandling } from "./requestParsing";
-import { woodForecastHandler } from "./woodForecast";
+import { config } from "./config/config"; // first: loads and validates all configuration
+import express, { NextFunction, Request, Response } from "express";
+import { initDb, pool } from "./db/db";
+import { startOutdoorPoller } from "./outdoor/outdoor";
+import { heatLossHandler } from "./heatLoss/heatLoss";
+import * as OpenApiValidator from "express-openapi-validator";
+import type { CaptureBody, GetDataParams, StartFireBody } from "@temperature-monitor/openapi";
+import { parseTimeRange, withErrorHandling } from "./http/requestParsing";
+import { woodForecastHandler } from "./woodForecast/woodForecast";
 
 const app = express();
 app.use(express.json());
@@ -26,16 +27,19 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-// GET /openapi.json — machine-readable description of this API (built from packages/openapi).
-const openApiDocument = buildOpenApiDocument();
-app.get("/openapi.json", (_req: Request, res: Response) => {
-  res.json(openApiDocument);
+// GET /openapi.yaml — the API description (bundled from packages/openapi).
+const openApiSpec = require.resolve("@temperature-monitor/openapi/openapi.yaml");
+app.get("/openapi.yaml", (_req: Request, res: Response) => {
+  res.type("application/yaml").sendFile(openApiSpec);
 });
+
+// Validate every request (params, query, body) against the spec; failures become 400s below.
+app.use(OpenApiValidator.middleware({ apiSpec: openApiSpec, validateRequests: true, ignorePaths: /^\/openapi\.yaml$/ }));
 
 // POST /capture  { tempC: number, humidityPct: number, timestamp?: ISO-8601 string }
 // timestamp defaults to the current server time if omitted.
 app.post("/capture", withErrorHandling("failed to save reading", async (req: Request, res: Response) => {
-  const { tempC, humidityPct, timestamp } = parseBody(CaptureBody, req.body);
+  const { tempC, humidityPct, timestamp } = req.body as CaptureBody;
   const { rows } = await pool.query(
     `INSERT INTO readings (temp_c, humidity_pct, timestamp)
      VALUES ($1, $2, $3)
@@ -48,7 +52,7 @@ app.post("/capture", withErrorHandling("failed to save reading", async (req: Req
 // POST /start-fire  { event?: "cold-start" | "stoke" } — records a fire event at the
 // current server time. event defaults to "stoke".
 app.post("/start-fire", withErrorHandling("failed to save fire start", async (req: Request, res: Response) => {
-  const { event } = parseBody(StartFireBody, req.body);
+  const { event = "stoke" } = (req.body ?? {}) as StartFireBody;
   const { rows } = await pool.query(
     `INSERT INTO fire_starts (event) VALUES ($1) RETURNING id, event, timestamp`,
     [event],
@@ -62,7 +66,7 @@ app.post("/start-fire", withErrorHandling("failed to save fire start", async (re
 const MAX_ROWS = 10000;
 
 app.get("/data", withErrorHandling("failed to query readings", async (req: Request, res: Response) => {
-  const { start, end } = parseTimeRange(req.query);
+  const { start, end } = parseTimeRange(req.query as GetDataParams);
 
   const conditions: string[] = [];
   const params: Date[] = [];
@@ -104,6 +108,13 @@ app.get("/heat-loss", heatLossHandler);
 
 // GET /wood-forecast — when the wood runs out. See woodForecast.ts.
 app.get("/wood-forecast", woodForecastHandler);
+
+// express-openapi-validator errors carry an HTTP status (400 validation, 404 unknown route, ...).
+app.use((err: { status?: number; message?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err.status ?? 500;
+  if (status >= 500) console.error("Unhandled error:", err);
+  res.status(status).json({ error: status >= 500 ? "internal server error" : err.message });
+});
 
 initDb()
   .then(() => {

@@ -1,0 +1,15 @@
+type: object
+required: [readings, starts, outdoor]
+properties:
+  readings:
+    type: array
+    items:
+      $ref: "./reading.yaml"
+  starts:
+    type: array
+    items:
+      $ref: "./fireStart.yaml"
+  outdoor:
+    type: array
+    items:
+      $ref: "./outdoorReading.yaml"

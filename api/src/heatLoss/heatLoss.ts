@@ -1,9 +1,10 @@
 import { Request, Response } from "express";
-import { config } from "./config";
-import { loadHeatLossInputs } from "./hourlyData";
+import { config } from "../config/config";
+import { loadHeatLossInputs } from "../data/hourlyData";
 import { computeHeatLoss } from "./heatLossCalc";
-import { optionalDate, optionalFlag, optionalInteger, ValidationError, withErrorHandling } from "./requestParsing";
-import { DAY_MS, epochHourOf, HOUR_MS } from "./time";
+import type { GetHeatLossParams, HeatLossResponse } from "@temperature-monitor/openapi";
+import { parseTimeRange, ValidationError, withErrorHandling } from "../http/requestParsing";
+import { DAY_MS, epochHourOf, HOUR_MS } from "../time/time";
 
 const MAX_WINDOWS = 2000;
 const MIN_COVERAGE = 0.8;
@@ -25,11 +26,11 @@ function windowEndRange(start: Date | undefined, end: Date | undefined): { first
 // Rolling UA (kW/degC) from wood-stove loads: one window per hour, each window ending
 // at an hour boundary within [start, end]. Defaults: 48 h windows over the last 14 days.
 export const heatLossHandler = withErrorHandling("failed to compute heat loss", async (req: Request, res: Response) => {
-  const windowHours = optionalInteger(req.query.windowHours, "windowHours", 4, 24 * 30) ?? DEFAULT_WINDOW_HOURS;
-  const { firstEndHour, lastEndHour } = windowEndRange(
-    optionalDate(req.query.start, "start"),
-    optionalDate(req.query.end, "end"),
-  );
+  // Types, bounds and defaults were validated and coerced by express-openapi-validator.
+  const query = req.query as GetHeatLossParams;
+  const windowHours = query.windowHours ?? DEFAULT_WINDOW_HOURS;
+  const { start, end } = parseTimeRange(query);
+  const { firstEndHour, lastEndHour } = windowEndRange(start, end);
   const { wood, steadyToleranceC } = config;
 
   // Load everything from the first window's start up to the last window's end.
@@ -43,9 +44,9 @@ export const heatLossHandler = withErrorHandling("failed to compute heat loss", 
     steadyTolC: steadyToleranceC,
     minCoverage: MIN_COVERAGE,
   });
-  if (optionalFlag(req.query.steadyOnly)) windows = windows.filter((w) => w.steady);
+  if (query.steadyOnly) windows = windows.filter((w) => w.steady);
 
-  res.json({
+  const body: HeatLossResponse = {
     config: {
       kgPerLoad: wood.kgPerLoad,
       kwhPerKg: wood.kwhPerKg,
@@ -55,5 +56,6 @@ export const heatLossHandler = withErrorHandling("failed to compute heat loss", 
       steadyTolC: steadyToleranceC,
     },
     windows,
-  });
+  };
+  res.json(body);
 });

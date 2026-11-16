@@ -1,0 +1,13 @@
+type: object
+required: [tempC, humidityPct]
+properties:
+  tempC:
+    type: number
+  humidityPct:
+    type: number
+    minimum: 0
+    maximum: 100
+  timestamp:
+    type: string
+    format: date-time
+    description: Defaults to the current server time.

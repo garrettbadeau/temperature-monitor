@@ -1,0 +1,28 @@
+tags: [readings]
+operationId: getData
+summary: Readings, fire events and outdoor readings, oldest first
+description: Each list is capped at 10,000 rows (readings keeps the most recent).
+parameters:
+  - name: start
+    in: query
+    description: Inclusive lower bound.
+    schema:
+      type: string
+      format: date-time
+  - name: end
+    in: query
+    description: Inclusive upper bound.
+    schema:
+      type: string
+      format: date-time
+responses:
+  200:
+    description: Data in range
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/dataResponse.yaml"
+  400:
+    $ref: "../responses/badRequest.yaml"
+  500:
+    $ref: "../responses/serverError.yaml"

@@ -1,0 +1,5 @@
+description: The request was invalid
+content:
+  application/json:
+    schema:
+      $ref: "../schemas/errorResponse.yaml"

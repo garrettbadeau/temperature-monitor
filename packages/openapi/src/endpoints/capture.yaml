@@ -1,0 +1,20 @@
+tags: [readings]
+operationId: postCapture
+summary: Record an indoor temperature/humidity reading
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/captureBody.yaml"
+responses:
+  201:
+    description: Saved reading
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/reading.yaml"
+  400:
+    $ref: "../responses/badRequest.yaml"
+  500:
+    $ref: "../responses/serverError.yaml"

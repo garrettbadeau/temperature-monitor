@@ -2,17 +2,17 @@
   "name": "@temperature-monitor/openapi",
   "version": "1.0.0",
   "private": true,
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "types": "./dist/index.ts",
+  "exports": {
+    ".": { "types": "./dist/index.ts" },
+    "./openapi.yaml": "./dist/openapi.yaml"
+  },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "generate": "tsx src/write.ts",
-    "test": "tsx --test src/*.test.ts"
+    "clean": "rm -rf dist",
+    "bundle": "redocly bundle api --output dist/openapi.yaml",
+    "lint": "redocly lint",
+    "build": "npm run clean && npm run bundle && orval --config orval.config.cjs",
+    "test": "npm run lint"
   },
-  "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^9.1.0",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": { "@types/node": "^26.6.6", "tsx": "^4.23.15", "typescript": "^7.0.2" }
+  "devDependencies": { "@redocly/cli": "^2.79.0", "orval": "^7.13.2" }
 }

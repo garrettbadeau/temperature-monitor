@@ -1,12 +1,18 @@
 import { Request, Response } from "express";
-import { Forecast, MeasuredUaEstimate, UaEstimate, WoodForecastResponse } from "@temperature-monitor/openapi";
-import { config } from "./config";
-import { pool } from "./db";
-import { computeHeatLoss } from "./heatLossCalc";
-import { loadHeatLossInputs, loadOutdoorHourly } from "./hourlyData";
-import { ensureHourlyHistory, ensureRecentHourly } from "./outdoor";
-import { optionalPositiveNumber, withErrorHandling } from "./requestParsing";
-import { epochHourOf, isoOfEpochHour } from "./time";
+import type {
+  Forecast,
+  GetWoodForecastParams,
+  MeasuredUaEstimate,
+  OverriddenUaEstimate,
+  WoodForecastResponse,
+} from "@temperature-monitor/openapi";
+import { config } from "../config/config";
+import { pool } from "../db/db";
+import { computeHeatLoss } from "../heatLoss/heatLossCalc";
+import { loadHeatLossInputs, loadOutdoorHourly } from "../data/hourlyData";
+import { ensureHourlyHistory, ensureRecentHourly } from "../outdoor/outdoor";
+import { withErrorHandling } from "../http/requestParsing";
+import { epochHourOf, isoOfEpochHour } from "../time/time";
 import {
   cumulativeDegreeHours,
   dailyRemainingCords,
@@ -14,6 +20,8 @@ import {
   seasonEndHour,
   shiftBackOneYear,
 } from "./woodForecastCalc";
+
+type UaEstimate = MeasuredUaEstimate | OverriddenUaEstimate;
 
 const MIN_SPAN_HOURS = 24; // need at least a day between the first fire and now
 const UA_SPREAD = 0.2; // the run-out range reruns the forecast with UA +/- 20%
@@ -144,9 +152,11 @@ function simulateSeason(
 // degree-hours from last winter's temperatures at the target indoor temperature, applied
 // to the wood left (purchased minus what the logged loads have burned).
 export const woodForecastHandler = withErrorHandling("failed to compute wood forecast", async (req: Request, res: Response) => {
-  const cordsPurchased = optionalPositiveNumber(req.query.cords, "cords") ?? config.wood.purchasedCords;
-  const targetF = optionalPositiveNumber(req.query.targetF, "targetF") ?? config.targetIndoorF;
-  const uaOverride = optionalPositiveNumber(req.query.ua, "ua");
+  // Types and bounds were validated and coerced by express-openapi-validator.
+  const query = req.query as GetWoodForecastParams;
+  const cordsPurchased = query.cords ?? config.wood.purchasedCords;
+  const targetF = query.targetF ?? config.targetIndoorF;
+  const uaOverride = query.ua;
   if (!config.outdoor) {
     res.status(503).json({ error: "OUTDOOR_LAT and OUTDOOR_LON must be set on the server" });
     return;

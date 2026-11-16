@@ -1,0 +1,12 @@
+type: object
+required: [id, tempC, humidityPct, timestamp]
+properties:
+  id:
+    type: string
+  tempC:
+    type: number
+  humidityPct:
+    type: number
+  timestamp:
+    type: string
+    format: date-time

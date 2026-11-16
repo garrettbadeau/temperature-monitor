@@ -1,0 +1,41 @@
+tags: [analysis]
+operationId: getHeatLoss
+summary: Rolling heat-loss coefficient (UA) from wood-stove loads
+description: >-
+  One window per hour, each ending at an hour boundary within [start, end].
+  Defaults: 48 h windows over the last 14 days.
+parameters:
+  - name: windowHours
+    in: query
+    schema:
+      type: integer
+      minimum: 4
+      maximum: 720
+      default: 48
+  - name: start
+    in: query
+    schema:
+      type: string
+      format: date-time
+  - name: end
+    in: query
+    schema:
+      type: string
+      format: date-time
+  - name: steadyOnly
+    in: query
+    description: Keep only windows with steady indoor temperature.
+    schema:
+      type: string
+      enum: ["1", "true"]
+responses:
+  200:
+    description: Windows
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/heatLossResponse.yaml"
+  400:
+    $ref: "../responses/badRequest.yaml"
+  500:
+    $ref: "../responses/serverError.yaml"

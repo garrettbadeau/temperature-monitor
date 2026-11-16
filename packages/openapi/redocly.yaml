@@ -1,0 +1,12 @@
+extends:
+  - recommended
+
+apis:
+  api:
+    root: ./src/openapi.yaml
+
+rules:
+  info-license: off
+  operation-4xx-response: off
+  no-server-example.com: off
+  security-defined: off

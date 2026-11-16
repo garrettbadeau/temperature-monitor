@@ -1,0 +1,5 @@
+type: object
+properties:
+  event:
+    $ref: "./fireEvent.yaml"
+    default: stoke

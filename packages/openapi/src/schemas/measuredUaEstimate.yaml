@@ -1,0 +1,35 @@
+description: UA measured from logged loads since the first fire.
+type: object
+required:
+  - ua
+  - loads
+  - spanHours
+  - degreeHours
+  - coverage
+  - indoorDeltaC
+  - steady
+  - confidence
+  - confidenceNotes
+properties:
+  ua:
+    type: [number, "null"]
+    description: kW per degC; null when overlapping indoor/outdoor data is too sparse.
+  loads:
+    type: number
+  spanHours:
+    type: number
+  degreeHours:
+    type: number
+  coverage:
+    type: number
+  indoorDeltaC:
+    type: [number, "null"]
+  steady:
+    type: boolean
+  confidence:
+    type: string
+    enum: [ok, low]
+  confidenceNotes:
+    type: array
+    items:
+      type: string

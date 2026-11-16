@@ -1,0 +1,54 @@
+description: >-
+  The forecast, or `forecast: null` with a `reason` when it cannot be computed.
+type: object
+required: [assumptions, used, remaining, estimate, forecast]
+properties:
+  assumptions:
+    type: object
+    required: [cordsPurchased, kgPerCord, kwhPerCordDelivered, targetTempF, targetTempC, seasonEnd]
+    properties:
+      cordsPurchased:
+        type: number
+      kgPerCord:
+        type: number
+      kwhPerCordDelivered:
+        type: number
+      targetTempF:
+        type: number
+      targetTempC:
+        type: number
+      seasonEnd:
+        type: string
+        format: date-time
+  used:
+    type: object
+    required: [loads, kg, cords]
+    properties:
+      loads:
+        type: number
+      kg:
+        type: number
+      cords:
+        type: number
+  remaining:
+    type: object
+    required: [cords, kg, kwh]
+    properties:
+      cords:
+        type: number
+      kg:
+        type: number
+      kwh:
+        type: number
+  estimate:
+    oneOf:
+      - $ref: "./measuredUaEstimate.yaml"
+      - $ref: "./overriddenUaEstimate.yaml"
+      - type: "null"
+  forecast:
+    oneOf:
+      - $ref: "./forecast.yaml"
+      - type: "null"
+  reason:
+    type: string
+    description: Present when `forecast` is null.
