@@ -2,7 +2,9 @@ name: temperature-monitor
 
 services:
   api:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
     container_name: temperature-monitor-api
     restart: unless-stopped
     environment:

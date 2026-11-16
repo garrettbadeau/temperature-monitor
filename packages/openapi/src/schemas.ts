@@ -129,3 +129,11 @@ export const WoodForecastResponse = z
     ForecastCommon.extend({ estimate: UaEstimate.nullable(), forecast: z.null(), reason: z.string() }),
   ])
   .openapi("WoodForecastResponse");
+
+// Types share their schema's name (value and type namespaces are separate).
+export type MeasuredUaEstimate = z.infer<typeof MeasuredUaEstimate>;
+export type OverriddenUaEstimate = z.infer<typeof OverriddenUaEstimate>;
+export type UaEstimate = z.infer<typeof UaEstimate>;
+export type Forecast = z.infer<typeof Forecast>;
+export type WoodForecastResponse = z.infer<typeof WoodForecastResponse>;
+export type HeatLossResponse = z.infer<typeof HeatLossResponse>;

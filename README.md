@@ -153,10 +153,16 @@ CORS is open to any origin by default. Set `CORS_ORIGIN` in `.env` to restrict i
 
 ```
 docker compose up -d postgres     # from the top-level folder
-cd api
-npm install
-npm run dev                       # http://localhost:3500 (reads the top-level .env)
+npm install                       # installs the api and packages/* workspaces
+npm run build -w packages/open-meteo -w packages/openapi
+npm run dev -w api                # http://localhost:3500 (reads the top-level .env)
+npm test                          # builds the packages, then runs all workspace tests
 ```
+
+Shared code lives in `packages/`: `open-meteo` validates Open-Meteo responses (zod), and
+`openapi` holds the API's zod schemas and builds the OpenAPI document, served at
+`/openapi.json`. After changing a schema, run `npm run openapi` to refresh
+`packages/openapi/openapi.json` (a test fails if it is stale).
 
 ## Web app (`web/`)
 

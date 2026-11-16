@@ -1,6 +1,6 @@
 import { config } from "./config";
 import { pool } from "./db";
-import { parseCurrentConditions, parseHourlyTemperatures } from "./openMeteo";
+import { parseCurrentConditions, parseHourlyTemperatures } from "@temperature-monitor/open-meteo";
 import { DAY_MS, dateOfEpochHour, epochHourOf, HOUR_MS } from "./time";
 
 // Polls Open-Meteo (free, no API key) for current outdoor conditions at OUTDOOR_LAT /

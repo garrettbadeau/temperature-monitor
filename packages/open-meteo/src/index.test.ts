@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCurrentConditions, parseHourlyTemperatures } from "./openMeteo";
+import { parseCurrentConditions, parseHourlyTemperatures } from "./index";
 
 test("parseCurrentConditions reads UTC time and values", () => {
   const r = parseCurrentConditions({ current: { time: "2026-11-08T14:30", temperature_2m: 3.5, relative_humidity_2m: 80 } });

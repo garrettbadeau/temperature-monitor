@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { Forecast, MeasuredUaEstimate, UaEstimate, WoodForecastResponse } from "./apiTypes";
+import { Forecast, MeasuredUaEstimate, UaEstimate, WoodForecastResponse } from "@temperature-monitor/openapi";
 import { config } from "./config";
 import { pool } from "./db";
 import { computeHeatLoss } from "./heatLossCalc";

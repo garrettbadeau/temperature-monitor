@@ -1,16 +1,26 @@
+# Build context is the repo root (see docker-compose.yml) so the workspace packages are available.
 FROM node:20-alpine AS build
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY tsconfig.json ./
-COPY src ./src
+COPY package.json package-lock.json ./
+COPY api/package.json api/
+COPY packages/open-meteo/package.json packages/open-meteo/
+COPY packages/openapi/package.json packages/openapi/
+RUN npm ci --workspace api --workspace packages/open-meteo --workspace packages/openapi
+COPY api/tsconfig.json api/
+COPY api/src api/src
+COPY packages packages
 RUN npm run build
 
 FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY --from=build /app/dist ./dist
+COPY package.json package-lock.json ./
+COPY api/package.json api/
+COPY packages/open-meteo/package.json packages/open-meteo/
+COPY packages/openapi/package.json packages/openapi/
+RUN npm ci --omit=dev --workspace api --workspace packages/open-meteo --workspace packages/openapi
+COPY --from=build /app/packages/open-meteo/dist packages/open-meteo/dist
+COPY --from=build /app/packages/openapi/dist packages/openapi/dist
+COPY --from=build /app/api/dist api/dist
 EXPOSE 3500
-CMD ["node", "dist/index.js"]
+CMD ["node", "api/dist/index.js"]

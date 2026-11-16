@@ -3,9 +3,8 @@ import express, { Request, Response } from "express";
 import { initDb, pool } from "./db";
 import { startOutdoorPoller } from "./outdoor";
 import { heatLossHandler } from "./heatLoss";
-import { buildOpenApiDocument } from "./openapi";
+import { buildOpenApiDocument, CaptureBody, StartFireBody } from "@temperature-monitor/openapi";
 import { parseBody, parseTimeRange, withErrorHandling } from "./requestParsing";
-import { CaptureBody, StartFireBody } from "./schemas";
 import { woodForecastHandler } from "./woodForecast";
 
 const app = express();
@@ -27,7 +26,7 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-// GET /openapi.json — machine-readable description of this API (built from schemas.ts).
+// GET /openapi.json — machine-readable description of this API (built from packages/openapi).
 const openApiDocument = buildOpenApiDocument();
 app.get("/openapi.json", (_req: Request, res: Response) => {
   res.json(openApiDocument);

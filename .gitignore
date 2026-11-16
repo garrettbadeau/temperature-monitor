@@ -11,6 +11,7 @@
 # Node (api, web)
 node_modules/
 /api/dist/
+/packages/*/dist/
 /web/.next/
 /web/out/
 /web/next-env.d.ts
