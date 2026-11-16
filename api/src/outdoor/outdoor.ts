@@ -1,5 +1,5 @@
 import { config } from "../config/config";
-import { pool } from "../db/db";
+import { and, count, getDb, gte, lt, min, outdoorHourly, outdoorReadings, readings, sql } from "@temperature-monitor/db";
 import { parseCurrentConditions, parseHourlyTemperatures } from "@temperature-monitor/open-meteo";
 import { DAY_MS, dateOfEpochHour, epochHourOf, HOUR_MS } from "../time/time";
 
@@ -18,11 +18,10 @@ async function pollOnce(lat: number, lon: number): Promise<void> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const { observedAt, tempC, humidityPct } = parseCurrentConditions(await res.json());
     // The unique timestamp makes repeat polls of the same observation a no-op.
-    await pool.query(
-      `INSERT INTO outdoor_readings (temp_c, humidity_pct, timestamp)
-       VALUES ($1, $2, $3) ON CONFLICT (timestamp) DO NOTHING`,
-      [tempC, humidityPct, observedAt],
-    );
+    await getDb()
+      .insert(outdoorReadings)
+      .values({ tempC, humidityPct, timestamp: observedAt })
+      .onConflictDoNothing({ target: outdoorReadings.timestamp });
   } catch (err) {
     console.error("Outdoor poll failed:", err instanceof Error ? err.message : err);
   }
@@ -37,14 +36,20 @@ const MAX_PAST_DAYS = 92;
 // Store the `hourly` block of an Open-Meteo response, skipping forecast hours and missing values.
 async function upsertHourly(body: unknown): Promise<void> {
   const { hours: hourDates, tempsC: values } = parseHourlyTemperatures(body, Date.now());
-  const hours = hourDates.map((d) => d.toISOString());
-  if (hours.length === 0) return;
-  await pool.query(
-    `INSERT INTO outdoor_hourly (hour, temp_c)
-     SELECT * FROM unnest($1::timestamptz[], $2::float8[])
-     ON CONFLICT (hour) DO UPDATE SET temp_c = EXCLUDED.temp_c`,
-    [hours, values],
-  );
+  if (hourDates.length === 0) return;
+  await getDb()
+    .insert(outdoorHourly)
+    .values(hourDates.map((hour, i) => ({ hour, tempC: values[i] })))
+    .onConflictDoUpdate({ target: outdoorHourly.hour, set: { tempC: sql`excluded.temp_c` } });
+}
+
+// Number of stored hourly temperatures in [fromHour, toHour).
+async function storedHourCount(fromHour: number, toHour: number): Promise<number> {
+  const [row] = await getDb()
+    .select({ n: count() })
+    .from(outdoorHourly)
+    .where(and(gte(outdoorHourly.hour, dateOfEpochHour(fromHour)), lt(outdoorHourly.hour, dateOfEpochHour(toHour))));
+  return row.n;
 }
 
 // Historical hourly temperatures (Open-Meteo archive, ~5 day lag) for [from, to), stored in
@@ -62,11 +67,7 @@ export function ensureHourlyHistory(lat: number, lon: number, fromHour: number, 
 }
 
 async function loadHistory(lat: number, lon: number, fromHour: number, toHour: number): Promise<void> {
-  const { rows } = await pool.query(
-    `SELECT count(*)::int AS n FROM outdoor_hourly WHERE hour >= $1 AND hour < $2`,
-    [dateOfEpochHour(fromHour), dateOfEpochHour(toHour)],
-  );
-  if (rows[0].n >= (toHour - fromHour) * 0.98) return;
+  if ((await storedHourCount(fromHour, toHour)) >= (toHour - fromHour) * 0.98) return;
 
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const lastArchiveDay = Date.now() - 6 * DAY_MS; // archive data lags by a few days
@@ -84,11 +85,7 @@ async function loadHistory(lat: number, lon: number, fromHour: number, toHour: n
 // 92 days, the archive API anything older (minus a few days of lag).
 export async function ensureRecentHourly(lat: number, lon: number, fromHour: number): Promise<void> {
   const nowHour = epochHourOf(Date.now());
-  const { rows } = await pool.query(
-    `SELECT count(*)::int AS n FROM outdoor_hourly WHERE hour >= $1 AND hour < $2`,
-    [dateOfEpochHour(fromHour), dateOfEpochHour(nowHour)],
-  );
-  if (rows[0].n >= (nowHour - fromHour) * 0.98) return;
+  if ((await storedHourCount(fromHour, nowHour)) >= (nowHour - fromHour) * 0.98) return;
   const recentFrom = nowHour - MAX_PAST_DAYS * 24;
   if (fromHour < recentFrom) await ensureHourlyHistory(lat, lon, fromHour, recentFrom);
   await pollHourly(lat, lon, Math.min(MAX_PAST_DAYS, Math.ceil((nowHour - fromHour) / 24) + 1));
@@ -111,9 +108,9 @@ async function pollHourly(lat: number, lon: number, pastDays: number): Promise<v
 // On startup, cover the span since the first indoor reading (so history gets backfilled).
 async function startupPastDays(): Promise<number> {
   try {
-    const { rows } = await pool.query(`SELECT min(timestamp) AS first FROM readings`);
-    if (rows[0]?.first) {
-      const days = Math.ceil((Date.now() - new Date(rows[0].first).getTime()) / DAY_MS) + 1;
+    const [row] = await getDb().select({ first: min(readings.timestamp) }).from(readings);
+    if (row?.first) {
+      const days = Math.ceil((Date.now() - row.first.getTime()) / DAY_MS) + 1;
       return Math.min(MAX_PAST_DAYS, Math.max(2, days));
     }
   } catch {

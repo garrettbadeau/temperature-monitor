@@ -8,7 +8,7 @@ import { HeatLossCard, WoodForecastCard } from "@/components/HeatLossPanels";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3500";
 const REFRESH_MS = 10000;
 
-type Reading = { id: string; tempC: number; humidityPct: number; timestamp: string };
+type Reading = { id: number; tempC: number; humidityPct: number; timestamp: string };
 type OutdoorReading = Omit<Reading, "id">;
 type DataResponse = {
   readings: Reading[];

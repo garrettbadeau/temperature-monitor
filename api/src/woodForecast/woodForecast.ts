@@ -7,7 +7,7 @@ import type {
   WoodForecastResponse,
 } from "@temperature-monitor/openapi";
 import { config } from "../config/config";
-import { pool } from "../db/db";
+import { count, fireStarts, getDb, min } from "@temperature-monitor/db";
 import { computeHeatLoss } from "../heatLoss/heatLossCalc";
 import { loadHeatLossInputs, loadOutdoorHourly } from "../data/hourlyData";
 import { ensureHourlyHistory, ensureRecentHourly } from "../outdoor/outdoor";
@@ -46,9 +46,9 @@ async function loadInventory(cordsPurchased: number): Promise<Inventory> {
   const deliveredKwhPerCord = wood.kgPerCord * deliveredKwhPerKg;
   const deliveredKwhPerLoad = wood.kgPerLoad * deliveredKwhPerKg;
 
-  const { rows } = await pool.query(`SELECT count(*)::int AS loads, min(timestamp) AS first FROM fire_starts`);
-  const loads: number = rows[0].loads;
-  const firstFireHour: number | null = rows[0].first ? epochHourOf(new Date(rows[0].first)) : null;
+  const [row] = await getDb().select({ loads: count(), first: min(fireStarts.timestamp) }).from(fireStarts);
+  const loads = row.loads;
+  const firstFireHour = row.first ? epochHourOf(row.first) : null;
   const usedKg = loads * wood.kgPerLoad;
   const remainingKwh = Math.max(0, cordsPurchased * deliveredKwhPerCord - loads * deliveredKwhPerLoad);
   return {

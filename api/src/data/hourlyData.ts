@@ -1,19 +1,20 @@
 // Database reads shared by the heat-loss and wood-forecast endpoints. All hours are epoch
 // hours; every range is [fromHour, toHour): first hour included, last excluded.
-import { pool } from "../db/db";
+import { type AnyPgColumn, and, fireStarts, getDb, gte, lt, outdoorHourly, readings, sql } from "@temperature-monitor/db";
 import { dateOfEpochHour } from "../time/time";
 
 export type HourlySeries = Map<number, number>; // epoch hour -> degC
 
-type HourRow = { h: string; t: string | number };
-const toSeries = (rows: HourRow[]): HourlySeries => new Map(rows.map((r) => [Number(r.h), Number(r.t)]));
+const epochHourOf = (column: AnyPgColumn) =>
+  sql<number>`floor(extract(epoch from ${column}) / 3600)::bigint`.mapWith(Number);
+
+const toSeries = (rows: { h: number; t: number }[]): HourlySeries => new Map(rows.map((r) => [r.h, r.t]));
 
 export async function loadOutdoorHourly(fromHour: number, toHour: number): Promise<HourlySeries> {
-  const { rows } = await pool.query(
-    `SELECT floor(extract(epoch FROM hour) / 3600)::bigint AS h, temp_c AS t
-     FROM outdoor_hourly WHERE hour >= $1 AND hour < $2`,
-    [dateOfEpochHour(fromHour), dateOfEpochHour(toHour)],
-  );
+  const rows = await getDb()
+    .select({ h: epochHourOf(outdoorHourly.hour), t: outdoorHourly.tempC })
+    .from(outdoorHourly)
+    .where(and(gte(outdoorHourly.hour, dateOfEpochHour(fromHour)), lt(outdoorHourly.hour, dateOfEpochHour(toHour))));
   return toSeries(rows);
 }
 
@@ -24,24 +25,20 @@ export type HeatLossData = {
 };
 
 export async function loadHeatLossInputs(fromHour: number, toHour: number): Promise<HeatLossData> {
+  const db = getDb();
   const from = dateOfEpochHour(fromHour);
   const to = dateOfEpochHour(toHour);
-  const [indoorRes, outdoor, startsRes] = await Promise.all([
-    pool.query(
-      `SELECT floor(extract(epoch FROM timestamp) / 3600)::bigint AS h, avg(temp_c) AS t
-       FROM readings WHERE timestamp >= $1 AND timestamp < $2 GROUP BY 1`,
-      [from, to],
-    ),
+  const [indoorRows, outdoor, startRows] = await Promise.all([
+    db
+      .select({ h: epochHourOf(readings.timestamp), t: sql<number>`avg(${readings.tempC})`.mapWith(Number) })
+      .from(readings)
+      .where(and(gte(readings.timestamp, from), lt(readings.timestamp, to)))
+      .groupBy(sql`1`),
     loadOutdoorHourly(fromHour, toHour),
-    pool.query(
-      `SELECT floor(extract(epoch FROM timestamp) / 3600)::bigint AS h
-       FROM fire_starts WHERE timestamp >= $1 AND timestamp < $2`,
-      [from, to],
-    ),
+    db
+      .select({ h: epochHourOf(fireStarts.timestamp) })
+      .from(fireStarts)
+      .where(and(gte(fireStarts.timestamp, from), lt(fireStarts.timestamp, to))),
   ]);
-  return {
-    indoor: toSeries(indoorRes.rows),
-    outdoor,
-    loadHours: startsRes.rows.map((r: { h: string }) => Number(r.h)),
-  };
+  return { indoor: toSeries(indoorRows), outdoor, loadHours: startRows.map((r) => r.h) };
 }

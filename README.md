@@ -154,7 +154,7 @@ CORS is open to any origin by default. Set `CORS_ORIGIN` in `.env` to restrict i
 ```
 docker compose up -d postgres     # from the top-level folder
 npm install                       # installs the api and packages/* workspaces
-npm run build -w packages/open-meteo -w packages/openapi
+npm run build -w packages/db -w packages/open-meteo -w packages/openapi
 npm run dev -w api                # http://localhost:3500 (reads the top-level .env)
 npm test                          # builds the packages, then runs all workspace tests
 ```
@@ -165,6 +165,9 @@ Shared code lives in `packages/`:
   it with Redocly to `dist/openapi.yaml` and generates TypeScript types with Orval. The API
   validates every request against the bundled spec and serves it at `/openapi.yaml`. Run
   `npm run lint -w packages/openapi` to lint it.
+- `db/` is the drizzle schema (`src/schema.ts`), connection helpers and SQL migrations
+  (`drizzle/`). The API applies pending migrations at startup. After editing the schema, run
+  `npm run generate -w packages/db` and commit the new migration.
 - `open-meteo/` validates Open-Meteo responses with zod.
 
 API code is grouped by module (`api/src/<module>/`), with each test next to its source.

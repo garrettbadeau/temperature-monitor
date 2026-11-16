@@ -1,6 +1,6 @@
 import { config } from "./config/config"; // first: loads and validates all configuration
 import express, { NextFunction, Request, Response } from "express";
-import { initDb, pool } from "./db/db";
+import { type AnyPgColumn, and, asc, connectDb, desc, fireStarts, getDb, gte, lte, outdoorReadings, readings, runMigrations } from "@temperature-monitor/db";
 import { startOutdoorPoller } from "./outdoor/outdoor";
 import { heatLossHandler } from "./heatLoss/heatLoss";
 import * as OpenApiValidator from "express-openapi-validator";
@@ -40,24 +40,19 @@ app.use(OpenApiValidator.middleware({ apiSpec: openApiSpec, validateRequests: tr
 // timestamp defaults to the current server time if omitted.
 app.post("/capture", withErrorHandling("failed to save reading", async (req: Request, res: Response) => {
   const { tempC, humidityPct, timestamp } = req.body as CaptureBody;
-  const { rows } = await pool.query(
-    `INSERT INTO readings (temp_c, humidity_pct, timestamp)
-     VALUES ($1, $2, $3)
-     RETURNING id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp`,
-    [tempC, humidityPct, timestamp ? new Date(timestamp) : new Date()],
-  );
-  res.status(201).json(rows[0]);
+  const [saved] = await getDb()
+    .insert(readings)
+    .values({ tempC, humidityPct, timestamp: timestamp ? new Date(timestamp) : undefined })
+    .returning();
+  res.status(201).json(saved);
 }));
 
 // POST /start-fire  { event?: "cold-start" | "stoke" } — records a fire event at the
 // current server time. event defaults to "stoke".
 app.post("/start-fire", withErrorHandling("failed to save fire start", async (req: Request, res: Response) => {
   const { event = "stoke" } = (req.body ?? {}) as StartFireBody;
-  const { rows } = await pool.query(
-    `INSERT INTO fire_starts (event) VALUES ($1) RETURNING id, event, timestamp`,
-    [event],
-  );
-  res.status(201).json(rows[0]);
+  const [saved] = await getDb().insert(fireStarts).values({ event }).returning();
+  res.status(201).json(saved);
 }));
 
 // GET /data?start=<ISO-8601>&end=<ISO-8601>
@@ -68,39 +63,30 @@ const MAX_ROWS = 10000;
 app.get("/data", withErrorHandling("failed to query readings", async (req: Request, res: Response) => {
   const { start, end } = parseTimeRange(req.query as GetDataParams);
 
-  const conditions: string[] = [];
-  const params: Date[] = [];
-  if (start) {
-    params.push(start);
-    conditions.push(`timestamp >= $${params.length}`);
-  }
-  if (end) {
-    params.push(end);
-    conditions.push(`timestamp <= $${params.length}`);
-  }
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const db = getDb();
+  const inRange = (timestamp: AnyPgColumn) =>
+    and(start && gte(timestamp, start), end && lte(timestamp, end));
 
   // Take the most recent MAX_ROWS in range, then return them oldest-first.
-  const { rows } = await pool.query(
-    `SELECT * FROM (
-       SELECT id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
-       FROM readings ${where}
-       ORDER BY timestamp DESC
-       LIMIT ${MAX_ROWS}
-     ) recent
-     ORDER BY timestamp ASC`,
-    params,
-  );
-  const { rows: starts } = await pool.query(
-    `SELECT id, event, timestamp FROM fire_starts ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
-    params,
-  );
-  const { rows: outdoor } = await pool.query(
-    `SELECT temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp
-     FROM outdoor_readings ${where} ORDER BY timestamp ASC LIMIT ${MAX_ROWS}`,
-    params,
-  );
-  res.json({ readings: rows, starts, outdoor });
+  const recent = await db
+    .select()
+    .from(readings)
+    .where(inRange(readings.timestamp))
+    .orderBy(desc(readings.timestamp))
+    .limit(MAX_ROWS);
+  const starts = await db
+    .select()
+    .from(fireStarts)
+    .where(inRange(fireStarts.timestamp))
+    .orderBy(asc(fireStarts.timestamp))
+    .limit(MAX_ROWS);
+  const outdoor = await db
+    .select({ tempC: outdoorReadings.tempC, humidityPct: outdoorReadings.humidityPct, timestamp: outdoorReadings.timestamp })
+    .from(outdoorReadings)
+    .where(inRange(outdoorReadings.timestamp))
+    .orderBy(asc(outdoorReadings.timestamp))
+    .limit(MAX_ROWS);
+  res.json({ readings: recent.reverse(), starts, outdoor });
 }));
 
 // GET /heat-loss — rolling UA (kW/degC) and kWh per degree-day from stove loads. See heatLoss.ts.
@@ -116,7 +102,7 @@ app.use((err: { status?: number; message?: string }, _req: Request, res: Respons
   res.status(status).json({ error: status >= 500 ? "internal server error" : err.message });
 });
 
-initDb()
+runMigrations(connectDb(config.databaseUrl))
   .then(() => {
     app.listen(config.port, () => console.log(`API listening on http://localhost:${config.port}`));
     startOutdoorPoller();
