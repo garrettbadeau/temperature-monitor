@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import LineChart, { type Point } from "@/components/LineChart";
+import { fetchJson, usePolling } from "@/lib/usePolling";
 
 const REFRESH_MS = 10 * 60 * 1000; // these change slowly
 const UA_RANGE_MS = 30 * 24 * 3600 * 1000;
@@ -44,33 +45,10 @@ type WoodForecast = {
   reason?: string;
 };
 
-// Fetch JSON now and every REFRESH_MS; re-runs when `url` changes.
-function useApi<T>(url: string): { data: T | null; error: string | null } {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
-        const body = await res.json();
-        if (!cancelled) {
-          setData(body);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      }
-    }
-    load();
-    const id = setInterval(load, REFRESH_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [url]);
-  return { data, error };
+// Poll one API URL every REFRESH_MS; re-fetches (aborting the old request) when `url` changes.
+function useApi<T>(url: string) {
+  const fetcher = useCallback((signal: AbortSignal) => fetchJson<T>(url, signal), [url]);
+  return usePolling(fetcher, { intervalMs: REFRESH_MS });
 }
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
@@ -118,6 +96,7 @@ export function HeatLossCard({ apiUrl }: { apiUrl: string }) {
             <LineChart
               title="Heat loss UA"
               data={points}
+              seriesLabel="UA"
               unit="kW/°C"
               color="var(--series-1)"
               decimals={2}
@@ -187,6 +166,7 @@ export function WoodForecastCard({ apiUrl }: { apiUrl: string }) {
               <LineChart
                 title="Wood remaining"
                 data={points}
+                seriesLabel="Wood remaining"
                 unit="cords"
                 color="var(--accent)"
                 decimals={1}

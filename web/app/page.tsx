@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import LineChart, { type FireMark, type Point } from "@/components/LineChart";
+import { fetchJson, usePolling } from "@/lib/usePolling";
 import { HeatLossCard, WoodForecastCard } from "@/components/HeatLossPanels";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3500";
@@ -9,6 +10,11 @@ const REFRESH_MS = 10000;
 
 type Reading = { id: string; tempC: number; humidityPct: number; timestamp: string };
 type OutdoorReading = Omit<Reading, "id">;
+type DataResponse = {
+  readings: Reading[];
+  starts: { timestamp: string; event: FireMark["event"] }[];
+  outdoor: OutdoorReading[];
+};
 
 const PRESETS = [
   { key: "1h", label: "1 hour", ms: 3600 * 1000 },
@@ -29,52 +35,49 @@ export default function Home() {
   const [range, setRange] = useState<RangeKey>("1h");
   const [customStart, setCustomStart] = useState(() => toLocalInput(new Date(Date.now() - 3600 * 1000)));
   const [customEnd, setCustomEnd] = useState(() => toLocalInput(new Date()));
-  const [readings, setReadings] = useState<Reading[]>([]);
-  const [outdoor, setOutdoor] = useState<OutdoorReading[]>([]);
-  const [fires, setFires] = useState<FireMark[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [showTable, setShowTable] = useState(false);
 
-  const load = useCallback(async () => {
-    let start: Date;
-    let end: Date;
-    if (range === "custom") {
-      start = new Date(customStart);
-      end = new Date(customEnd);
-      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
-    } else {
-      end = new Date();
-      start = new Date(end.getTime() - PRESETS.find((p) => p.key === range)!.ms);
-    }
-    try {
-      const url = `${API_URL}/data?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
-      const body: { readings: Reading[]; starts: { timestamp: string; event: FireMark["event"] }[]; outdoor: OutdoorReading[] } = await res.json();
-      if (!Array.isArray(body?.readings) || !Array.isArray(body?.starts) || !Array.isArray(body?.outdoor)) {
-        throw new Error("unexpected /data response (is the API up to date? try docker compose up --build)");
+  // Range selection: resolve to a fetch window. Presets are relative to "now" at fetch time.
+  const customValid = !Number.isNaN(new Date(customStart).getTime()) && !Number.isNaN(new Date(customEnd).getTime());
+  const fetchData = useCallback(
+    async (signal: AbortSignal): Promise<DataResponse> => {
+      let start: Date;
+      let end: Date;
+      if (range === "custom") {
+        start = new Date(customStart);
+        end = new Date(customEnd);
+      } else {
+        end = new Date();
+        start = new Date(end.getTime() - PRESETS.find((p) => p.key === range)!.ms);
       }
-      setReadings(body.readings);
-      setOutdoor(body.outdoor);
-      setFires(body.starts.map((s) => ({ t: Date.parse(s.timestamp), event: s.event })));
-      setError(null);
-    } catch (err) {
-      setError(`Could not load data from ${API_URL}: ${err instanceof Error ? err.message : err}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [range, customStart, customEnd]);
+      const url = `${API_URL}/data?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+      try {
+        const body = await fetchJson<DataResponse>(url, signal);
+        if (!Array.isArray(body?.readings) || !Array.isArray(body?.starts) || !Array.isArray(body?.outdoor)) {
+          throw new Error("unexpected /data response (is the API up to date? try docker compose up --build)");
+        }
+        return body;
+      } catch (err) {
+        if (signal.aborted) throw err;
+        throw new Error(`Could not load data from ${API_URL}: ${err instanceof Error ? err.message : err}`);
+      }
+    },
+    [range, customStart, customEnd],
+  );
 
-  // Load on change, and keep refreshing while looking at a rolling (non-custom) range.
-  useEffect(() => {
-    setLoading(true);
-    load();
-    if (range === "custom") return;
-    const id = setInterval(load, REFRESH_MS);
-    return () => clearInterval(id);
-  }, [load, range]);
+  // Keep refreshing while looking at a rolling (non-custom) range.
+  const { data, error, loading } = usePolling(fetchData, {
+    intervalMs: range === "custom" ? null : REFRESH_MS,
+    enabled: range !== "custom" || customValid,
+  });
 
+  // Chart preparation, separate from fetching.
+  const readings = useMemo(() => data?.readings ?? [], [data]);
+  const outdoor = useMemo(() => data?.outdoor ?? [], [data]);
+  const fires = useMemo<FireMark[]>(
+    () => (data?.starts ?? []).map((s) => ({ t: Date.parse(s.timestamp), event: s.event })),
+    [data],
+  );
   const tempData = useMemo(() => readings.map((r) => ({ t: Date.parse(r.timestamp), v: r.tempC })), [readings]);
   const humData = useMemo(() => readings.map((r) => ({ t: Date.parse(r.timestamp), v: r.humidityPct })), [readings]);
   const outTempData = useMemo<Point[]>(() => outdoor.map((r) => ({ t: Date.parse(r.timestamp), v: r.tempC })), [outdoor]);
@@ -142,7 +145,7 @@ export default function Home() {
         {loading && readings.length === 0 ? (
           <div className="empty">Loading…</div>
         ) : (
-          <LineChart title="Temperature" data={tempData} outdoor={outTempData} unit="°C" color="var(--series-1)" fires={fires} domain={tempDomain} tickStep={10} />
+          <LineChart title="Temperature" data={tempData} seriesLabel="Indoor" outdoor={outTempData} unit="°C" color="var(--series-1)" fires={fires} domain={tempDomain} tickStep={10} />
         )}
       </section>
 
@@ -151,7 +154,7 @@ export default function Home() {
         {loading && readings.length === 0 ? (
           <div className="empty">Loading…</div>
         ) : (
-          <LineChart title="Humidity" data={humData} outdoor={outHumData} unit="%" color="var(--series-2)" fires={fires} domain={[0, 100]} tickStep={25} />
+          <LineChart title="Humidity" data={humData} seriesLabel="Indoor" outdoor={outHumData} unit="%" color="var(--series-2)" fires={fires} domain={[0, 100]} tickStep={25} />
         )}
       </section>
 
