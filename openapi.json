@@ -1,0 +1,980 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Temperature Monitor API",
+    "version": "1.0.0"
+  },
+  "components": {
+    "schemas": {
+      "Reading": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tempC": {
+            "type": "number"
+          },
+          "humidityPct": {
+            "type": "number"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tempC",
+          "humidityPct",
+          "timestamp"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "CaptureBody": {
+        "type": "object",
+        "properties": {
+          "tempC": {
+            "type": "number"
+          },
+          "humidityPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Defaults to the current server time."
+          }
+        },
+        "required": [
+          "tempC",
+          "humidityPct"
+        ]
+      },
+      "FireStart": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "cold-start",
+              "stoke"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "timestamp"
+        ]
+      },
+      "StartFireBody": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "cold-start",
+              "stoke"
+            ],
+            "default": "stoke"
+          }
+        }
+      },
+      "DataResponse": {
+        "type": "object",
+        "properties": {
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            }
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FireStart"
+            }
+          },
+          "outdoor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutdoorReading"
+            }
+          }
+        },
+        "required": [
+          "readings",
+          "starts",
+          "outdoor"
+        ]
+      },
+      "OutdoorReading": {
+        "type": "object",
+        "properties": {
+          "tempC": {
+            "type": "number"
+          },
+          "humidityPct": {
+            "type": "number"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "tempC",
+          "humidityPct",
+          "timestamp"
+        ]
+      },
+      "HeatLossResponse": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "type": "object",
+            "properties": {
+              "kgPerLoad": {
+                "type": "number"
+              },
+              "kwhPerKg": {
+                "type": "number"
+              },
+              "efficiency": {
+                "type": "number"
+              },
+              "kwhPerLoad": {
+                "type": "number"
+              },
+              "windowHours": {
+                "type": "number"
+              },
+              "steadyTolC": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kgPerLoad",
+              "kwhPerKg",
+              "efficiency",
+              "kwhPerLoad",
+              "windowHours",
+              "steadyTolC"
+            ]
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeatLossWindow"
+            }
+          }
+        },
+        "required": [
+          "config",
+          "windows"
+        ]
+      },
+      "HeatLossWindow": {
+        "type": "object",
+        "properties": {
+          "windowStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loads": {
+            "type": "number"
+          },
+          "woodKwh": {
+            "type": "number"
+          },
+          "degreeHours": {
+            "type": "number"
+          },
+          "coverage": {
+            "type": "number"
+          },
+          "indoorDeltaC": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "steady": {
+            "type": "boolean"
+          },
+          "ua": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "kW per degC"
+          },
+          "kwhPerDegreeDay": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "loadsPer100DegreeHours": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "windowStart",
+          "windowEnd",
+          "loads",
+          "woodKwh",
+          "degreeHours",
+          "coverage",
+          "indoorDeltaC",
+          "steady",
+          "ua",
+          "kwhPerDegreeDay",
+          "loadsPer100DegreeHours"
+        ]
+      },
+      "WoodForecastResponse": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "assumptions": {
+                "type": "object",
+                "properties": {
+                  "cordsPurchased": {
+                    "type": "number"
+                  },
+                  "kgPerCord": {
+                    "type": "number"
+                  },
+                  "kwhPerCordDelivered": {
+                    "type": "number"
+                  },
+                  "targetTempF": {
+                    "type": "number"
+                  },
+                  "targetTempC": {
+                    "type": "number"
+                  },
+                  "seasonEnd": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "cordsPurchased",
+                  "kgPerCord",
+                  "kwhPerCordDelivered",
+                  "targetTempF",
+                  "targetTempC",
+                  "seasonEnd"
+                ]
+              },
+              "used": {
+                "type": "object",
+                "properties": {
+                  "loads": {
+                    "type": "number"
+                  },
+                  "kg": {
+                    "type": "number"
+                  },
+                  "cords": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loads",
+                  "kg",
+                  "cords"
+                ]
+              },
+              "remaining": {
+                "type": "object",
+                "properties": {
+                  "cords": {
+                    "type": "number"
+                  },
+                  "kg": {
+                    "type": "number"
+                  },
+                  "kwh": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "cords",
+                  "kg",
+                  "kwh"
+                ]
+              },
+              "estimate": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MeasuredUaEstimate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OverriddenUaEstimate"
+                  }
+                ]
+              },
+              "forecast": {
+                "$ref": "#/components/schemas/Forecast"
+              }
+            },
+            "required": [
+              "assumptions",
+              "used",
+              "remaining",
+              "estimate",
+              "forecast"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "assumptions": {
+                "type": "object",
+                "properties": {
+                  "cordsPurchased": {
+                    "type": "number"
+                  },
+                  "kgPerCord": {
+                    "type": "number"
+                  },
+                  "kwhPerCordDelivered": {
+                    "type": "number"
+                  },
+                  "targetTempF": {
+                    "type": "number"
+                  },
+                  "targetTempC": {
+                    "type": "number"
+                  },
+                  "seasonEnd": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "cordsPurchased",
+                  "kgPerCord",
+                  "kwhPerCordDelivered",
+                  "targetTempF",
+                  "targetTempC",
+                  "seasonEnd"
+                ]
+              },
+              "used": {
+                "type": "object",
+                "properties": {
+                  "loads": {
+                    "type": "number"
+                  },
+                  "kg": {
+                    "type": "number"
+                  },
+                  "cords": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loads",
+                  "kg",
+                  "cords"
+                ]
+              },
+              "remaining": {
+                "type": "object",
+                "properties": {
+                  "cords": {
+                    "type": "number"
+                  },
+                  "kg": {
+                    "type": "number"
+                  },
+                  "kwh": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "cords",
+                  "kg",
+                  "kwh"
+                ]
+              },
+              "estimate": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MeasuredUaEstimate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OverriddenUaEstimate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "forecast": {
+                "type": "null"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "assumptions",
+              "used",
+              "remaining",
+              "estimate",
+              "forecast",
+              "reason"
+            ]
+          }
+        ]
+      },
+      "MeasuredUaEstimate": {
+        "type": "object",
+        "properties": {
+          "ua": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "kW per degC; null when overlapping indoor/outdoor data is too sparse"
+          },
+          "loads": {
+            "type": "number"
+          },
+          "spanHours": {
+            "type": "number"
+          },
+          "degreeHours": {
+            "type": "number"
+          },
+          "coverage": {
+            "type": "number"
+          },
+          "indoorDeltaC": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "steady": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "low"
+            ]
+          },
+          "confidenceNotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ua",
+          "loads",
+          "spanHours",
+          "degreeHours",
+          "coverage",
+          "indoorDeltaC",
+          "steady",
+          "confidence",
+          "confidenceNotes"
+        ]
+      },
+      "OverriddenUaEstimate": {
+        "type": "object",
+        "properties": {
+          "ua": {
+            "type": "number"
+          },
+          "override": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "confidenceNotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ua",
+          "override",
+          "confidence",
+          "confidenceNotes"
+        ]
+      },
+      "Forecast": {
+        "type": "object",
+        "properties": {
+          "runOut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null when the wood lasts past the season end"
+          },
+          "runOutEarliest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "runOutLatest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "uaSpread": {
+            "type": "number"
+          },
+          "seasonCords": {
+            "type": "number"
+          },
+          "cordsLeftAtSeasonEnd": {
+            "type": "number"
+          },
+          "missingHours": {
+            "type": "number"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "remainingCords": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "t",
+                "remainingCords"
+              ]
+            }
+          }
+        },
+        "required": [
+          "runOut",
+          "runOutEarliest",
+          "runOutLatest",
+          "uaSpread",
+          "seasonCords",
+          "cordsLeftAtSeasonEnd",
+          "missingHours",
+          "daily"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness check",
+        "responses": {
+          "200": {
+            "description": "Service is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capture": {
+      "post": {
+        "summary": "Record an indoor temperature/humidity reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/start-fire": {
+      "post": {
+        "summary": "Record a fire event at the current server time",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFireBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireStart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data": {
+      "get": {
+        "summary": "Readings, fire events and outdoor readings, oldest first",
+        "description": "Readings are capped at the most recent 10,000 rows in range.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Inclusive lower bound (ISO-8601)."
+            },
+            "required": false,
+            "description": "Inclusive lower bound (ISO-8601).",
+            "name": "start",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Inclusive upper bound (ISO-8601)."
+            },
+            "required": false,
+            "description": "Inclusive upper bound (ISO-8601).",
+            "name": "end",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Data in range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/heat-loss": {
+      "get": {
+        "summary": "Rolling heat-loss coefficient (UA) from wood-stove loads",
+        "description": "One window per hour, each ending at an hour boundary within [start, end]. Defaults: 48 h windows over the last 14 days.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 720,
+              "default": 48
+            },
+            "required": false,
+            "name": "windowHours",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Inclusive lower bound (ISO-8601)."
+            },
+            "required": false,
+            "description": "Inclusive lower bound (ISO-8601).",
+            "name": "start",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Inclusive upper bound (ISO-8601)."
+            },
+            "required": false,
+            "description": "Inclusive upper bound (ISO-8601).",
+            "name": "end",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ],
+              "description": "Keep only windows with steady indoor temperature."
+            },
+            "required": false,
+            "description": "Keep only windows with steady indoor temperature.",
+            "name": "steadyOnly",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Windows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeatLossResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/wood-forecast": {
+      "get": {
+        "summary": "When the wood runs out",
+        "parameters": [
+          {
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Cords purchased (default from server config)."
+            },
+            "required": false,
+            "description": "Cords purchased (default from server config).",
+            "name": "cords",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Indoor target, degF."
+            },
+            "required": false,
+            "description": "Indoor target, degF.",
+            "name": "targetF",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Override the measured UA (kW per degC)."
+            },
+            "required": false,
+            "description": "Override the measured UA (kW per degC).",
+            "name": "ua",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forecast, or an explanation of why it is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WoodForecastResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Server is missing OUTDOOR_LAT/OUTDOOR_LON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

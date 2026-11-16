@@ -1,6 +1,7 @@
 // Small parsers for query/body values. They throw ValidationError, which the route layer
 // turns into a 400; any other error is a server fault (500).
 import { Request, Response } from "express";
+import { z } from "zod";
 
 export class ValidationError extends Error {}
 
@@ -39,6 +40,15 @@ export function parseTimeRange(query: Request["query"]): { start?: Date; end?: D
   const end = optionalDate(query.end, "end");
   if (start && end && start > end) throw new ValidationError("start must be before end");
   return { start, end };
+}
+
+/** Validate a request body against a zod schema; failures become a ValidationError (400). */
+export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
+  const result = schema.safeParse(body ?? {});
+  if (result.success) return result.data;
+  const issue = result.error.issues[0];
+  const field = issue.path.join(".");
+  throw new ValidationError(field ? `${field}: ${issue.message}` : issue.message);
 }
 
 type AsyncHandler = (req: Request, res: Response) => Promise<void>;

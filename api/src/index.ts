@@ -3,7 +3,9 @@ import express, { Request, Response } from "express";
 import { initDb, pool } from "./db";
 import { startOutdoorPoller } from "./outdoor";
 import { heatLossHandler } from "./heatLoss";
-import { parseTimeRange, withErrorHandling } from "./requestParsing";
+import { buildOpenApiDocument } from "./openapi";
+import { parseBody, parseTimeRange, withErrorHandling } from "./requestParsing";
+import { CaptureBody, StartFireBody } from "./schemas";
 import { woodForecastHandler } from "./woodForecast";
 
 const app = express();
@@ -25,70 +27,35 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+// GET /openapi.json — machine-readable description of this API (built from schemas.ts).
+const openApiDocument = buildOpenApiDocument();
+app.get("/openapi.json", (_req: Request, res: Response) => {
+  res.json(openApiDocument);
+});
+
 // POST /capture  { tempC: number, humidityPct: number, timestamp?: ISO-8601 string }
 // timestamp defaults to the current server time if omitted.
-app.post("/capture", async (req: Request, res: Response) => {
-  const { tempC, humidityPct, timestamp } = req.body ?? {};
-
-  if (typeof tempC !== "number" || !Number.isFinite(tempC)) {
-    res.status(400).json({ error: "tempC must be a number" });
-    return;
-  }
-  if (
-    typeof humidityPct !== "number" ||
-    !Number.isFinite(humidityPct) ||
-    humidityPct < 0 ||
-    humidityPct > 100
-  ) {
-    res.status(400).json({ error: "humidityPct must be a number between 0 and 100" });
-    return;
-  }
-
-  let ts = new Date();
-  if (timestamp !== undefined) {
-    const parsed = typeof timestamp === "string" ? new Date(timestamp) : new Date(NaN);
-    if (Number.isNaN(parsed.getTime())) {
-      res.status(400).json({ error: "timestamp must be an ISO-8601 date string" });
-      return;
-    }
-    ts = parsed;
-  }
-
-  try {
-    const { rows } = await pool.query(
-      `INSERT INTO readings (temp_c, humidity_pct, timestamp)
-       VALUES ($1, $2, $3)
-       RETURNING id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp`,
-      [tempC, humidityPct, ts],
-    );
-    res.status(201).json(rows[0]);
-  } catch (err) {
-    console.error("Failed to save reading:", err);
-    res.status(500).json({ error: "failed to save reading" });
-  }
-});
+app.post("/capture", withErrorHandling("failed to save reading", async (req: Request, res: Response) => {
+  const { tempC, humidityPct, timestamp } = parseBody(CaptureBody, req.body);
+  const { rows } = await pool.query(
+    `INSERT INTO readings (temp_c, humidity_pct, timestamp)
+     VALUES ($1, $2, $3)
+     RETURNING id, temp_c AS "tempC", humidity_pct AS "humidityPct", timestamp`,
+    [tempC, humidityPct, timestamp ? new Date(timestamp) : new Date()],
+  );
+  res.status(201).json(rows[0]);
+}));
 
 // POST /start-fire  { event?: "cold-start" | "stoke" } — records a fire event at the
 // current server time. event defaults to "stoke".
-const FIRE_EVENTS = ["cold-start", "stoke"];
-
-app.post("/start-fire", async (req: Request, res: Response) => {
-  const event = req.body?.event ?? "stoke";
-  if (typeof event !== "string" || !FIRE_EVENTS.includes(event)) {
-    res.status(400).json({ error: `event must be one of: ${FIRE_EVENTS.join(", ")}` });
-    return;
-  }
-  try {
-    const { rows } = await pool.query(
-      `INSERT INTO fire_starts (event) VALUES ($1) RETURNING id, event, timestamp`,
-      [event],
-    );
-    res.status(201).json(rows[0]);
-  } catch (err) {
-    console.error("Failed to save fire start:", err);
-    res.status(500).json({ error: "failed to save fire start" });
-  }
-});
+app.post("/start-fire", withErrorHandling("failed to save fire start", async (req: Request, res: Response) => {
+  const { event } = parseBody(StartFireBody, req.body);
+  const { rows } = await pool.query(
+    `INSERT INTO fire_starts (event) VALUES ($1) RETURNING id, event, timestamp`,
+    [event],
+  );
+  res.status(201).json(rows[0]);
+}));
 
 // GET /data?start=<ISO-8601>&end=<ISO-8601>
 // Returns { readings, starts, outdoor }: readings, fire starts and outdoor readings with start <= timestamp <= end,

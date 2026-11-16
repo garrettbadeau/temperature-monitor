@@ -1,36 +1,49 @@
 // Validation of Open-Meteo JSON at the boundary, so the rest of the API only sees typed data.
 // Requests use timezone=GMT, so timestamps like "2026-11-08T14:30" are UTC.
+import { z } from "zod";
 
 export type CurrentConditions = { observedAt: Date; tempC: number; humidityPct: number };
 export type HourlyTemperatures = { hours: Date[]; tempsC: number[] };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+// "2026-11-08T14:30" (no zone) -> Date, treating it as UTC.
+const utcTimestamp = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+  .transform((s) => new Date(`${s}Z`))
+  .refine((d) => !Number.isNaN(d.getTime()), "invalid timestamp");
+
+const currentSchema = z.object({
+  current: z.object({
+    time: utcTimestamp,
+    temperature_2m: z.number(),
+    relative_humidity_2m: z.number(),
+  }),
+});
+
+// Missing hours come back as null.
+const hourlySchema = z
+  .object({
+    hourly: z.object({
+      time: z.array(z.string()),
+      temperature_2m: z.array(z.number().nullable()),
+    }),
+  })
+  .refine((b) => b.hourly.time.length === b.hourly.temperature_2m.length, "time and temperature_2m differ in length");
 
 export function parseCurrentConditions(body: unknown): CurrentConditions {
-  const current = isRecord(body) ? body.current : undefined;
-  if (!isRecord(current)) throw new Error("unexpected response shape");
-  const { time, temperature_2m: tempC, relative_humidity_2m: humidityPct } = current;
-  const observedAt = new Date(`${time}Z`);
-  if (Number.isNaN(observedAt.getTime()) || typeof tempC !== "number" || typeof humidityPct !== "number") {
-    throw new Error("unexpected response shape");
-  }
-  return { observedAt, tempC, humidityPct };
+  const { current } = currentSchema.parse(body);
+  return { observedAt: current.time, tempC: current.temperature_2m, humidityPct: current.relative_humidity_2m };
 }
 
 /** Hours at or before `now` with a numeric temperature; forecast and missing hours are skipped. */
 export function parseHourlyTemperatures(body: unknown, now: number): HourlyTemperatures {
-  const hourly = isRecord(body) ? body.hourly : undefined;
-  const times = isRecord(hourly) ? hourly.time : undefined;
-  const temps = isRecord(hourly) ? hourly.temperature_2m : undefined;
-  if (!Array.isArray(times) || !Array.isArray(temps) || times.length !== temps.length) {
-    throw new Error("unexpected response shape");
-  }
+  const { time, temperature_2m } = hourlySchema.parse(body).hourly;
   const hours: Date[] = [];
   const tempsC: number[] = [];
-  times.forEach((time, i) => {
-    const hour = new Date(`${time}:00Z`);
-    const temp = temps[i];
-    if (!Number.isNaN(hour.getTime()) && hour.getTime() <= now && typeof temp === "number") {
+  time.forEach((t, i) => {
+    const hour = new Date(`${t}:00Z`);
+    const temp = temperature_2m[i];
+    if (!Number.isNaN(hour.getTime()) && hour.getTime() <= now && temp !== null) {
       hours.push(hour);
       tempsC.push(temp);
     }
