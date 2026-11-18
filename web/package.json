@@ -5,12 +5,16 @@
   "scripts": {
     "dev": "next dev -p 5500",
     "build": "next build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "predev": "npm run build -w @temperature-monitor/openapi --prefix ..",
+    "prebuild": "npm run build -w @temperature-monitor/openapi --prefix ..",
+    "pretypecheck": "npm run build -w @temperature-monitor/openapi --prefix .."
   },
   "dependencies": {
     "next": "^16.4.5",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@temperature-monitor/openapi": "*"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -3,12 +3,14 @@
   "private": true,
   "workspaces": [
     "api",
+    "web",
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages/db -w packages/open-meteo -w packages/openapi && npm run build -w api",
-    "typecheck": "npm run build -w packages/db -w packages/open-meteo -w packages/openapi && npm run typecheck --workspaces --if-present",
-    "test": "npm run build -w packages/db -w packages/open-meteo -w packages/openapi && npm test --workspaces --if-present",
+    "build:packages": "npm run build -w packages/db -w packages/open-meteo -w packages/openapi",
+    "build": "npm run build:packages && npm run build -w api -w web",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:packages && npm test --workspaces --if-present",
     "openapi": "npm run build -w packages/openapi"
   }
 }
