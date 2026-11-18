@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@temperature-monitor/openapi": [
+        "../packages/openapi/dist/index.ts"
       ]
     }
   },

@@ -2,19 +2,12 @@
 
 import { useCallback, useMemo, useState } from "react";
 import LineChart, { type FireMark, type Point } from "@/components/LineChart";
+import type { DataResponse } from "@temperature-monitor/openapi";
 import { fetchJson, usePolling } from "@/lib/usePolling";
 import { HeatLossCard, WoodForecastCard } from "@/components/HeatLossPanels";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3500";
 const REFRESH_MS = 10000;
-
-type Reading = { id: number; tempC: number; humidityPct: number; timestamp: string };
-type OutdoorReading = Omit<Reading, "id">;
-type DataResponse = {
-  readings: Reading[];
-  starts: { timestamp: string; event: FireMark["event"] }[];
-  outdoor: OutdoorReading[];
-};
 
 const PRESETS = [
   { key: "1h", label: "1 hour", ms: 3600 * 1000 },

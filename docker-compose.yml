@@ -32,7 +32,8 @@ services:
 
   web:
     build:
-      context: ./web
+      context: .
+      dockerfile: web/Dockerfile
       args:
         # The browser calls the API through nginx at /api (proxied to the api service),
         # so the site works from any address: LAN IP, pi.local, Tailscale, etc.

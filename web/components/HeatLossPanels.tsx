@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import LineChart, { type Point } from "@/components/LineChart";
+import type { HeatLossResponse, WoodForecastResponse } from "@temperature-monitor/openapi";
 import { fetchJson, usePolling } from "@/lib/usePolling";
 
 const REFRESH_MS = 10 * 60 * 1000; // these change slowly
@@ -12,38 +13,6 @@ const UA_WINDOWS = [
   { hours: 48, label: "48 hours" },
   { hours: 168, label: "7 days" },
 ] as const;
-
-type HeatLossWindow = {
-  windowEnd: string;
-  ua: number | null;
-  kwhPerDegreeDay: number | null;
-  steady: boolean;
-  loads: number;
-};
-type HeatLossResponse = { config: { steadyTolC: number }; windows: HeatLossWindow[] };
-
-type WoodForecast = {
-  assumptions: { cordsPurchased: number; kgPerCord: number; targetTempF: number };
-  estimate: {
-    ua: number | null;
-    loads?: number;
-    spanHours?: number;
-    confidence: "low" | "ok";
-    confidenceNotes: string[];
-  } | null;
-  used: { loads: number; cords: number };
-  remaining: { cords: number };
-  forecast: {
-    runOut: string | null;
-    runOutEarliest: string | null;
-    runOutLatest: string | null;
-    uaSpread: number;
-    seasonCords: number;
-    cordsLeftAtSeasonEnd: number;
-    daily: { t: string; remainingCords: number }[];
-  } | null;
-  reason?: string;
-};
 
 // Poll one API URL every REFRESH_MS; re-fetches (aborting the old request) when `url` changes.
 function useApi<T>(url: string) {
@@ -118,7 +87,7 @@ export function HeatLossCard({ apiUrl }: { apiUrl: string }) {
 }
 
 export function WoodForecastCard({ apiUrl }: { apiUrl: string }) {
-  const { data, error } = useApi<WoodForecast>(`${apiUrl}/wood-forecast`);
+  const { data, error } = useApi<WoodForecastResponse>(`${apiUrl}/wood-forecast`);
   const f = data?.forecast ?? null;
 
   const points = useMemo<Point[]>(
