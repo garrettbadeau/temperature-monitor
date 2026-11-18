@@ -1,7 +1,8 @@
 // Pure chart math and geometry (no React, no DOM), used by components/LineChart.tsx.
+import type { FireEvent } from "@temperature-monitor/openapi";
 
 export type Point = { t: number; v: number };
-export type FireMark = { t: number; event: "cold-start" | "stoke" };
+export type FireMark = { t: number; event: FireEvent };
 
 export const CHART_W = 720;
 export const CHART_H = 240;
