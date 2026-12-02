@@ -1,5 +1,13 @@
 # Temperature Monitor
 
+> **A quick weekend-style hack, built with [Claude](https://claude.com/claude-code).** I heat my
+> home with wood and got curious how energy-efficient the house really is. I also wanted to
+> check the indoor temperature and humidity while I'm at work or traveling, without buying an
+> expensive smart-thermostat system. So I put this together quickly with Claude: a ~$20 sensor
+> on a Particle Photon, a small API, and a web dashboard. It works for me, but it's a hobby
+> project, not production software. Expect rough edges, and see [Security notes](#security-notes)
+> before exposing it to the internet.
+
 A Particle Photon with a DHT11 sensor that measures temperature and humidity and
 sends readings over Wi-Fi to an API, which stores them in Postgres. A static web
 app charts the data.
@@ -39,6 +47,19 @@ cp .env.example .env
 Quote values that contain spaces, and avoid `$` in values (Docker Compose treats it as
 a variable). The Postgres password only takes effect when the database volume is first
 created. Changing it later needs `ALTER USER` or a fresh volume.
+
+## Security notes
+
+This is built for a trusted home network:
+
+- **The API has no authentication.** Anyone who can reach it can read data and post
+  readings or fire events. Keep it on your LAN or behind a VPN such as Tailscale. Don't
+  port-forward it to the internet.
+- `CORS_ORIGIN` defaults to `*`. Restrict it if the API is reachable by anything you don't trust.
+- Change `POSTGRES_PASSWORD` from the template value. Postgres is bound to `127.0.0.1` only.
+- Wi-Fi credentials are compiled into the firmware binary and sent to Particle's cloud
+  build service. Use a network you're comfortable with that for.
+- `.env`, `embedded/secrets.h` and `embedded/*.bin` are git-ignored. Never commit them.
 
 ## Hardware
 
@@ -217,7 +238,7 @@ generated, git-ignored `embedded/secrets.h` at build time. The credentials are a
 the firmware binary and sent to Particle's cloud build service as part of the build.
 
 The Photon and the API host must be on the same network, and that network must
-allow devices to talk to each other. Public Wi-Fi such as Dartmouth Public blocks
+allow devices to talk to each other. Public Wi-Fi (campuses, cafes, hotels) often blocks
 this (client isolation), so a phone hotspot or home network works better. If the
 host's IP changes, update `API_IP` in `.env` and reflash.
 
@@ -254,3 +275,7 @@ and `POST /capture -> HTTP/1.1 201 Created`.
 - **`POST failed: could not connect`:** the API host isn't reachable. Check `API_IP`, that the Docker containers are up, and that both devices are on the same network.
 - **`Failed to read from DHT11`:** check the wiring on D2.
 - **Compile and device OS must match:** keep `DEVICE_OS` in `flash.sh` equal to the Photon's Device OS version (`particle identify` shows it). A mismatched build leaves the Photon blinking green and not running the app.
+
+## License
+
+[MIT](LICENSE)
