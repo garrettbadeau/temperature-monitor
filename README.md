@@ -53,7 +53,7 @@ created. Changing it later needs `ALTER USER` or a fresh volume.
 This is built for a trusted home network:
 
 - **The API has no authentication.** Anyone who can reach it can read data and post
-  readings or fire events. Keep it on your LAN or behind a VPN such as Tailscale. Don't
+  readings or fire events. Keep it on your LAN or behind a VPN (I use Tailscale, see below). Don't
   port-forward it to the internet.
 - `CORS_ORIGIN` defaults to `*`. Restrict it if the API is reachable by anything you don't trust.
 - Change `POSTGRES_PASSWORD` from the template value. Postgres is bound to `127.0.0.1` only.
@@ -217,6 +217,16 @@ address (LAN IP, `pi.local`, Tailscale). Outside Docker, the API address comes f
 ```
 NEXT_PUBLIC_API_URL=http://<api-host>:3500 npm run build -w web
 ```
+
+### Remote access with Tailscale
+
+When I'm away from home I open the web app over [Tailscale](https://tailscale.com), a
+WireGuard-based VPN. The machine running Docker and my phone/laptop are on the same
+tailnet, so I just browse to `http://<machine-tailscale-name-or-100.x-ip>:5500`. Nothing
+is port-forwarded on my router and nothing is exposed to the public internet. This works
+without extra configuration because the web container proxies `/api/*` to the API, so the
+page works from whatever address you reach it at. The Photon still posts to the API over
+the home Wi-Fi LAN (`API_IP`), so it never touches Tailscale.
 
 ## Firmware (`embedded/`)
 
